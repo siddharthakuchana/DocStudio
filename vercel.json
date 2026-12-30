@@ -20,7 +20,13 @@
     },
     "landing": {
       "root": "landing",
-      "framework": "astro"
+      "framework": "astro",
+      "rewrites": [
+        {
+          "source": "/landing/:path(.*)?",
+          "destination": "/:path"
+        }
+      ]
     }
   },
   "rewrites": [
@@ -28,6 +34,12 @@
       "source": "/api/(.*)",
       "destination": {
         "service": "app"
+      }
+    },
+    {
+      "source": "/landing",
+      "destination": {
+        "service": "landing"
       }
     },
     {

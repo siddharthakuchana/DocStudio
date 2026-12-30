@@ -22,17 +22,21 @@ import {
 } from 'lucide-react';
 
 const TOOLS: CarouselItem[] = [
-  { id: 'joiner', name: 'DocMerge', tag: 'SYNTHESIS', desc: 'Synthesize PDFs and raster images into a unified PDF or multi-page archive.' },
-  { id: 'splitter', name: 'PageSlicer', tag: 'SLICING', desc: 'Burst multi-page documents into single sheets or extract custom interval ranges.' },
-  { id: 'organizer', name: 'PageForge', tag: 'GEOMETRY', desc: 'Rotate page orientations, reorder sheet sequences, and stamp pagination footers.' },
-  { id: 'security', name: 'GuardPDF', tag: 'PROTECTION', desc: '128-bit AES password encryption, document unlocking, watermarks, and metadata stripping.' },
-  { id: 'raster', name: 'PixelRender', tag: 'RASTERIZE', desc: 'Export PDF pages into high-resolution PNG, JPEG, WebP, or TIFF images at up to 300 DPI.' },
-  { id: 'diff', name: 'DiffVision', tag: 'COMPARISON', desc: 'Side-by-side visual differential engine highlighting alterations, deletions, and additions.' },
-  { id: 'extractor', name: 'TextScope', tag: 'EXTRACTION', desc: 'Extract digital text streams or run Tesseract optical character recognition on scanned pages.' },
-  { id: 'audio', name: 'AudioDoc', tag: 'NARRATION', desc: 'Synthesize document passages into natural spoken audiobooks with accent selection.' },
-  { id: 'compressor', name: 'OptiCompress', tag: 'COMPRESSION', desc: 'Reduce document and image file size by target megabytes/kilobytes or quality thresholds.' },
-  { id: 'docmorph', name: 'DocConvert', tag: 'CONVERSION', desc: 'Convert PDF to Word (.docx), Word to PDF, or standardize PDF structures with real-time renaming.' },
-  { id: 'latex', name: 'TeXPublish', tag: 'TYPOGRAPHY', desc: 'Compile LaTeX sources to Word and PDF, render math formulas to 300 DPI PNG, and validate BibTeX.' },
+  { id: 'joiner', name: 'DocMerge', tag: 'MERGE', desc: 'Synthesize PDFs and raster images into a unified PDF or multi-page archive.' },
+  { id: 'splitter', name: 'PageSlicer', tag: 'SPLIT', desc: 'Burst multi-page documents into single sheets or extract custom interval ranges.' },
+  { id: 'organizer', name: 'PageForge', tag: 'ORGANIZE', desc: 'Rotate page orientations, reorder sheet sequences, and stamp pagination footers.' },
+  { id: 'security', name: 'GuardPDF', tag: 'SECURITY', desc: '128-bit AES password encryption, document unlocking, watermarks, and metadata stripping.' },
+  { id: 'diff', name: 'DiffVision', tag: 'COMPARE', desc: 'Side-by-side visual differential engine highlighting alterations, deletions, and additions.' },
+  { id: 'extractor', name: 'TextScope', tag: 'TEXT / OCR', desc: 'Extract digital text streams or run Tesseract optical character recognition on scanned pages.' },
+  { id: 'docmorph', name: 'DocConvert', tag: 'PDF ⇄ WORD', desc: 'Convert PDF to Word (.docx), Word to PDF, or standardize PDF structures with real-time renaming.' },
+  { id: 'compressor', name: 'OptiCompress', tag: 'COMPRESS', desc: 'Reduce document and image file size by target megabytes/kilobytes or quality thresholds.' },
+  { id: 'latex', name: 'TeXPublish', tag: 'LATEX', desc: 'Compile LaTeX sources to Word and PDF, render math formulas to 300 DPI PNG, and validate BibTeX.' },
+  { id: 'raster', name: 'PixelRender', tag: 'PDF → IMG', desc: 'Export PDF pages into high-resolution PNG, JPEG, WebP, or TIFF images at up to 300 DPI.' },
+  { id: 'pixelscale', name: 'PixelScale', tag: 'RESIZE PX', desc: 'Resize images to exact dimensions (e.g. 3000 × 3000 px) with optional JPEG copy.' },
+  { id: 'audio', name: 'AudioDoc', tag: 'PDF → MP3', desc: 'Synthesize document passages into natural spoken audiobooks with accent selection.' },
+  { id: 'videomp3', name: 'VideoMP3', tag: 'VIDEO → AUDIO', desc: 'Extract audio from videos into MP3, or lossless WAV and FLAC via dialog.' },
+  { id: 'audiopad', name: 'AudioPad', tag: 'PAD SILENCE', desc: 'Extend any song by appending clean blank silence at the end to hit a target duration.' },
+  { id: 'linkaudio', name: 'LinkAudio', tag: 'URL → AUDIO', desc: 'Convert direct public non-DRM media URLs into MP3, WAV, or FLAC in your browser.' },
 ];
 
 export default function Home() {
@@ -132,7 +136,7 @@ export default function Home() {
                 Direct Web Application
               </span>
               <span className="text-white/20">·</span>
-              <span className="text-xs font-mono text-emerald-400 font-semibold">11 Live Engines</span>
+              <span className="text-xs font-mono text-emerald-400 font-semibold">15 Live Engines · 4 Categories</span>
             </div>
             <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-white">
               Document Engineering & Synthesis Studio
@@ -147,7 +151,7 @@ export default function Home() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs shrink-0 w-full md:w-auto">
             <div className="p-3 rounded-xl bg-[#19191b] border border-white/[0.08]">
               <span className="text-[10px] text-zinc-400 block uppercase">Engines</span>
-              <span className="text-sm font-semibold text-white tabular-nums">11 Online</span>
+              <span className="text-sm font-semibold text-white tabular-nums">15 Online</span>
             </div>
             <div className="p-3 rounded-xl bg-[#19191b] border border-white/[0.08]">
               <span className="text-[10px] text-zinc-400 block uppercase">Privacy</span>
@@ -183,7 +187,7 @@ export default function Home() {
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
-              <span>11 Engine Previews</span>
+              <span>15 Engine Previews</span>
             </button>
 
             <button
@@ -226,7 +230,7 @@ export default function Home() {
                 onClick={() => setViewMode('previews')}
                 className="text-xs font-medium text-emerald-400 hover:underline flex items-center gap-1"
               >
-                <span>← Browse 11 Card Previews</span>
+                <span>← Browse 15 Card Previews</span>
               </button>
             </div>
 
@@ -378,7 +382,7 @@ export default function Home() {
           <div className="absolute bottom-14 left-0 right-0 p-3 bg-[#19191b] border border-white/15 rounded-2xl shadow-2xl space-y-2 max-h-72 overflow-y-auto animate-fadeIn">
             <div className="text-[11px] font-mono uppercase text-zinc-400 px-2 py-1 flex items-center justify-between">
               <span>Select Engine</span>
-              <span className="text-[10px] text-emerald-400">11 Available</span>
+              <span className="text-[10px] text-emerald-400">15 Available</span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {TOOLS.map((tool) => (
@@ -425,7 +429,7 @@ export default function Home() {
               Mobile PWA / APK
             </button>
             <span>·</span>
-            <span className="text-emerald-400">11 Engines Active</span>
+            <span className="text-emerald-400">15 Engines Active</span>
           </div>
         </div>
       </footer>

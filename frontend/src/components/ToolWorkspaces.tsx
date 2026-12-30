@@ -14,6 +14,10 @@ import AudioDocWorkspace from './workspaces/AudioDocWorkspace';
 import OptiCompressWorkspace from './workspaces/OptiCompressWorkspace';
 import DocConvertWorkspace from './workspaces/DocConvertWorkspace';
 import TeXPublishWorkspace from './workspaces/TeXPublishWorkspace';
+import PixelScaleWorkspace from './workspaces/PixelScaleWorkspace';
+import VideoMP3Workspace from './workspaces/VideoMP3Workspace';
+import AudioPadWorkspace from './workspaces/AudioPadWorkspace';
+import LinkAudioWorkspace from './workspaces/LinkAudioWorkspace';
 
 interface ToolWorkspaceProps {
   toolId: string;
@@ -66,6 +70,10 @@ export default function ToolWorkspace({ toolId }: ToolWorkspaceProps) {
       {toolId === 'compressor' && <OptiCompressWorkspace setLoading={setLoading} loading={loading} setError={setError} setSuccess={setSuccessMsg} />}
       {toolId === 'docmorph' && <DocConvertWorkspace setLoading={setLoading} loading={loading} setError={setError} setSuccess={setSuccessMsg} />}
       {toolId === 'latex' && <TeXPublishWorkspace setLoading={setLoading} loading={loading} setError={setError} setSuccess={setSuccessMsg} />}
+      {toolId === 'pixelscale' && <PixelScaleWorkspace setLoading={setLoading} loading={loading} setError={setError} setSuccess={setSuccessMsg} />}
+      {toolId === 'videomp3' && <VideoMP3Workspace setLoading={setLoading} loading={loading} setError={setError} setSuccess={setSuccessMsg} />}
+      {toolId === 'audiopad' && <AudioPadWorkspace setLoading={setLoading} loading={loading} setError={setError} setSuccess={setSuccessMsg} />}
+      {toolId === 'linkaudio' && <LinkAudioWorkspace setLoading={setLoading} loading={loading} setError={setError} setSuccess={setSuccessMsg} />}
     </div>
   );
 }

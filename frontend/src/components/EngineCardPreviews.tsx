@@ -20,7 +20,10 @@ import {
   Unlock,
   ArrowRight,
   Zap,
-  Sparkles,
+  Maximize2,
+  Clapperboard,
+  Timer,
+  Link2,
 } from 'lucide-react';
 
 export interface EngineCardData {
@@ -30,7 +33,7 @@ export interface EngineCardData {
   title: string;
   tagline: string;
   description: string;
-  category: 'pages' | 'security' | 'media' | 'compilers';
+  category: 'pdf' | 'convert' | 'images' | 'av';
   categoryLabel: string;
   capabilities: string[];
   inputs: string;
@@ -60,6 +63,9 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
   const [compressLevel, setCompressLevel] = useState<'balanced' | 'high' | 'maximum'>('high');
   const [texTab, setTexTab] = useState<'rendered' | 'code'>('rendered');
   const [convertDirection, setConvertDirection] = useState<'pdf2docx' | 'docx2pdf'>('pdf2docx');
+  const [videoFmt, setVideoFmt] = useState<'MP3' | 'WAV' | 'FLAC'>('MP3');
+  const [scalePreset, setScalePreset] = useState<'3000×3000' | '1080×1080'>('3000×3000');
+  const [padBonus, setPadBonus] = useState<'00:30' | '01:00'>('01:00');
 
   const ENGINES: EngineCardData[] = [
     {
@@ -69,8 +75,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'DocMerge',
       tagline: 'Universal Multi-Asset Synthesizer',
       description: 'Joins mixed collections of PDFs, JPEGs, PNGs, WEBPs, BMPs, and TIFFs into an optimized single PDF or packaged asset zip.',
-      category: 'pages',
-      categoryLabel: 'Pages & Geometry',
+      category: 'pdf',
+      categoryLabel: 'PDF & Documents',
       capabilities: ['Drag & drop reordering', 'Format normalization', 'Batch join', 'Zero transcoding loss'],
       inputs: 'PDF, JPG, PNG, WEBP, TIFF',
       outputs: 'PDF, Image ZIP',
@@ -84,8 +90,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'PageSlicer',
       tagline: 'Precision Splitter & Range Extractor',
       description: 'Splits large documents into single standalone pages or extracts custom comma-separated page ranges (e.g. 1-4, 8, 12-15).',
-      category: 'pages',
-      categoryLabel: 'Pages & Geometry',
+      category: 'pdf',
+      categoryLabel: 'PDF & Documents',
       capabilities: ['Single page burst', 'Range extraction', 'Non-contiguous selection', 'Instant zip bundle'],
       inputs: 'PDF',
       outputs: 'Individual PDFs, ZIP',
@@ -99,8 +105,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'PageForge',
       tagline: 'Geometry, Rotation & Bates Numbering',
       description: 'Transforms PDF page geometry with 90°/180°/270° orientation adjustments, visual page deletion, and dynamic Bates numbering.',
-      category: 'pages',
-      categoryLabel: 'Pages & Geometry',
+      category: 'pdf',
+      categoryLabel: 'PDF & Documents',
       capabilities: ['Rotation matrix', 'Dynamic Bates stamping', 'Page deletion', 'Reorder pipeline'],
       inputs: 'PDF',
       outputs: 'Cleaned & Stamped PDF',
@@ -114,8 +120,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'GuardPDF',
       tagline: 'Security, Encryption & Privacy Suite',
       description: 'Applies 128/256-bit AES encryption with granular permissions, embeds custom diagonal watermarks, and purges metadata.',
-      category: 'security',
-      categoryLabel: 'Security & Privacy',
+      category: 'pdf',
+      categoryLabel: 'PDF & Documents',
       capabilities: ['AES-256 encryption', 'Text & logo watermarks', 'Metadata scrubbing', 'Decryption utility'],
       inputs: 'PDF',
       outputs: 'Secured PDF',
@@ -129,8 +135,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'PixelRender',
       tagline: 'High-Resolution Page to Image Rasterizer',
       description: 'Renders vector PDF pages into crystal-clear raster images from 72 to 600 DPI using native PyMuPDF sub-pixel antialiasing.',
-      category: 'media',
-      categoryLabel: 'Media & OCR',
+      category: 'images',
+      categoryLabel: 'Images',
       capabilities: ['72–600 DPI resolution', 'PNG/JPEG/WEBP/TIFF', 'Batch gallery preview', 'Zip export'],
       inputs: 'PDF',
       outputs: 'PNG, JPG, WEBP, TIFF',
@@ -144,8 +150,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'DiffVision',
       tagline: 'Visual Document Comparator',
       description: 'Performs pixel-level comparison between two document revisions, highlighting additions, removals, and shifts with a red/magenta delta mask.',
-      category: 'media',
-      categoryLabel: 'Media & OCR',
+      category: 'pdf',
+      categoryLabel: 'PDF & Documents',
       capabilities: ['Pixel-level delta inspection', 'Side-by-side view', 'Change percentage meter', 'Visual overlay'],
       inputs: 'PDF (Doc A + Doc B)',
       outputs: 'Visual Diff Map, PNG',
@@ -159,8 +165,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'TextScope',
       tagline: 'Text, Table & OCR Extraction Studio',
       description: 'Extracts structured text, tabular data, and embedded images. Powered by Tesseract OCR for scanned and legacy document recognition.',
-      category: 'media',
-      categoryLabel: 'Media & OCR',
+      category: 'pdf',
+      categoryLabel: 'PDF & Documents',
       capabilities: ['Tesseract OCR engine', 'Table structure parsing', 'Telemetry metrics', 'Plain text export'],
       inputs: 'PDF, Scanned Documents',
       outputs: 'TXT, Markdown, CSV',
@@ -174,8 +180,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'AudioDoc',
       tagline: 'Text-to-Speech Audiobook Studio',
       description: 'Synthesizes spoken audio narration directly from document text using offline voice engines with variable rate and pitch controls.',
-      category: 'media',
-      categoryLabel: 'Media & OCR',
+      category: 'av',
+      categoryLabel: 'Audio & Video',
       capabilities: ['Offline voice runtime', 'MP3 & WAV encoding', 'Speaking rate adjustment', 'Waveform playback'],
       inputs: 'PDF, Text',
       outputs: 'MP3, WAV Audiobook',
@@ -189,8 +195,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'OptiCompress',
       tagline: 'Lossless & Visual Stream Compressor',
       description: 'Dual-engine compressor utilizing Ghostscript and PyMuPDF stream reduction to shrink document file size by 30% to 80% without readability loss.',
-      category: 'compilers',
-      categoryLabel: 'Compilers & Convert',
+      category: 'convert',
+      categoryLabel: 'Convert & Publish',
       capabilities: ['Ghostscript PDF engine', 'Balanced/High/Maximum presets', 'Real-time savings counter', 'Zero font loss'],
       inputs: 'PDF',
       outputs: 'Compressed PDF',
@@ -204,8 +210,8 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'TeXPublish',
       tagline: 'LaTeX Document & Equation Studio',
       description: 'Compiles raw LaTeX into editable Word (.docx) and publication-ready PDF. Features an interactive Math Formula studio and BibTeX validator.',
-      category: 'compilers',
-      categoryLabel: 'Compilers & Convert',
+      category: 'convert',
+      categoryLabel: 'Convert & Publish',
       capabilities: ['Pandoc + XeLaTeX compiler', 'Math formula PNG render', 'BibTeX citation formatter', 'Syntax validator'],
       inputs: 'LaTeX (.tex), BibTeX',
       outputs: 'DOCX, PDF, PNG',
@@ -219,22 +225,82 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
       title: 'DocConvert',
       tagline: 'Universal Document Converter & Renamer',
       description: 'Converts PDF to editable Microsoft Word (.docx), Word to PDF, or sanitizes internal PDF form streams with real-time target renaming.',
-      category: 'compilers',
-      categoryLabel: 'Compilers & Convert',
+      category: 'convert',
+      categoryLabel: 'Convert & Publish',
       capabilities: ['PDF to DOCX conversion', 'DOCX to PDF conversion', 'Stream flattening', 'Real-time sanitize & rename'],
       inputs: 'PDF, DOCX',
       outputs: 'DOCX, PDF',
       status: 'Production Ready',
       icon: <RefreshCw className="w-4 h-4 text-emerald-400" />,
     },
+    {
+      id: 'pixelscale',
+      toolId: 'pixelscale',
+      number: '12',
+      title: 'PixelScale',
+      tagline: 'Exact-Pixel Image Resizer (+ JPEG Copy)',
+      description: 'Resizes PNG, JPEG, WEBP, and BMP images to exact dimensions (e.g. 3000 × 3000 px) in-browser with pad, crop, stretch, or fit modes and optional JPEG export.',
+      category: 'images',
+      categoryLabel: 'Images',
+      capabilities: ['3000 × 3000 preset', 'Pad / crop / stretch / fit', 'Optional JPEG copy', '100% client-side'],
+      inputs: 'PNG, JPG, WEBP, BMP',
+      outputs: 'PNG, JPEG, WEBP',
+      status: 'Client-Side',
+      icon: <Maximize2 className="w-4 h-4 text-emerald-400" />,
+    },
+    {
+      id: 'videomp3',
+      toolId: 'videomp3',
+      number: '13',
+      title: 'VideoMP3',
+      tagline: 'Video to MP3 / WAV / FLAC Extractor',
+      description: 'Extracts audio from MP4, MOV, MKV, AVI, or WEBM into MP3 — or lossless WAV (16/24-bit) and FLAC via modal dialog — using FFmpeg WebAssembly.',
+      category: 'av',
+      categoryLabel: 'Audio & Video',
+      capabilities: ['MP3 64–320 kbps', 'WAV / FLAC dialog', 'Trim & loudness norm', 'Zero upload limit'],
+      inputs: 'MP4, MOV, MKV, WEBM',
+      outputs: 'MP3, WAV, FLAC',
+      status: 'Client-Side',
+      icon: <Clapperboard className="w-4 h-4 text-emerald-400" />,
+    },
+    {
+      id: 'audiopad',
+      toolId: 'audiopad',
+      number: '14',
+      title: 'AudioPad',
+      tagline: 'Extend Song Length with Silence',
+      description: 'Appends clean blank silence to the end of any song to reach a target duration, with quick add presets and optional gentle fade-out.',
+      category: 'av',
+      categoryLabel: 'Audio & Video',
+      capabilities: ['Target total length', 'Quick +15s to +5m presets', 'Optional fade-out', 'MP3 / WAV / FLAC / M4A'],
+      inputs: 'MP3, WAV, FLAC, M4A',
+      outputs: 'MP3, WAV, FLAC, OGG',
+      status: 'Client-Side',
+      icon: <Timer className="w-4 h-4 text-emerald-400" />,
+    },
+    {
+      id: 'linkaudio',
+      toolId: 'linkaudio',
+      number: '15',
+      title: 'LinkAudio',
+      tagline: 'Public Media URL to Audio Converter',
+      description: 'Fetches direct, public, CORS-enabled non-DRM media URLs in the browser and converts them to MP3, WAV, or FLAC. Blocks Spotify & DRM streams.',
+      category: 'av',
+      categoryLabel: 'Audio & Video',
+      capabilities: ['Direct non-DRM URLs', 'MP3 / WAV / FLAC', 'Spotify/DRM blocked', 'Local WASM encode'],
+      inputs: 'Direct Media URL',
+      outputs: 'MP3, WAV, FLAC',
+      status: 'Client-Side',
+      icon: <Link2 className="w-4 h-4 text-emerald-400" />,
+    },
   ];
 
   const categories = [
-    { id: 'all', label: 'All Engines', count: 11 },
-    { id: 'pages', label: 'Pages & Geometry', count: 3 },
-    { id: 'security', label: 'Security & Privacy', count: 1 },
-    { id: 'media', label: 'Media & OCR', count: 4 },
-    { id: 'compilers', label: 'Compilers & Convert', count: 3 },
+    { id: 'all', label: 'All Engines', count: 15 },
+    { id: 'pdf', label: 'PDF & Documents', count: 6 },
+    { id: 'convert', label: 'Convert & Publish', count: 3 },
+    { id: 'images', label: 'Images', count: 2 },
+    { id: 'av', label: 'Audio & Video', count: 4 },
   ];
 
   const filteredEngines = ENGINES.filter((engine) => {
@@ -266,7 +332,7 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             <span>DARKMINIMAL CATALOG</span>
             <span className="text-white/20">·</span>
-            <span className="text-white">11 INTERACTIVE CARD PREVIEWS</span>
+            <span className="text-white">15 INTERACTIVE CARD PREVIEWS</span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
             Engine Previews & Interactive Simulators
@@ -281,7 +347,7 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
           <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search 11 engines..."
+            placeholder="Search 15 engines..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#19191b] border border-white/[0.1] text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500/50 transition-colors"
@@ -703,6 +769,99 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
                       <div className="text-[10px] text-zinc-400 flex items-center justify-between pt-1">
                         <span>Renaming:</span>
                         <span className="text-zinc-200 font-mono truncate max-w-[140px]">Audit_Report.docx</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 12: PIXELSCALE PREVIEW */}
+                  {engine.id === 'pixelscale' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-zinc-300">Target Preset:</span>
+                        <div className="flex items-center gap-1">
+                          {(['3000×3000', '1080×1080'] as const).map((p) => (
+                            <button
+                              key={p}
+                              onClick={() => setScalePreset(p)}
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-mono ${
+                                scalePreset === p ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold' : 'bg-zinc-800 text-zinc-400'
+                              }`}
+                            >
+                              {p}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-zinc-400 flex items-center justify-between pt-1">
+                        <span>Output:</span>
+                        <span className="text-emerald-400 font-mono">cover.png + .jpg</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 13: VIDEOMP3 PREVIEW */}
+                  {engine.id === 'videomp3' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-zinc-300">Export Format:</span>
+                        <div className="flex items-center gap-1">
+                          {(['MP3', 'WAV', 'FLAC'] as const).map((f) => (
+                            <button
+                              key={f}
+                              onClick={() => setVideoFmt(f)}
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-mono ${
+                                videoFmt === f ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold' : 'bg-zinc-800 text-zinc-400'
+                              }`}
+                            >
+                              {f}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-zinc-400 flex items-center justify-between pt-1">
+                        <span>Profile:</span>
+                        <span className="text-emerald-400 font-mono">
+                          {videoFmt === 'MP3' ? '192 kbps' : videoFmt === 'WAV' ? '24-bit PCM' : 'Lossless L5'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 14: AUDIOPAD PREVIEW */}
+                  {engine.id === 'audiopad' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-zinc-300">Add Silence:</span>
+                        <div className="flex items-center gap-1">
+                          {(['00:30', '01:00'] as const).map((p) => (
+                            <button
+                              key={p}
+                              onClick={() => setPadBonus(p)}
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-mono ${
+                                padBonus === p ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold' : 'bg-zinc-800 text-zinc-400'
+                              }`}
+                            >
+                              +{p}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-zinc-400 flex items-center justify-between pt-1">
+                        <span>02:30 + {padBonus}:</span>
+                        <span className="text-emerald-400 font-mono">{padBonus === '01:00' ? '03:30 final' : '03:00 final'}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 15: LINKAUDIO PREVIEW */}
+                  {engine.id === 'linkaudio' && (
+                    <div className="space-y-2">
+                      <div className="p-1.5 rounded bg-zinc-900 border border-white/5 text-[10px] font-mono text-zinc-300 truncate">
+                        https://example.com/lecture.mp4
+                      </div>
+                      <div className="text-[10px] text-zinc-400 flex items-center justify-between pt-0.5">
+                        <span>DRM / Spotify:</span>
+                        <span className="text-emerald-400 font-mono">Blocked · Direct OK</span>
                       </div>
                     </div>
                   )}

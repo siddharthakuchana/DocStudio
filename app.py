@@ -54,6 +54,42 @@ from pdf_audio import (
     generate_speech_audio,
     GTTS_AVAILABLE
 )
+from video_to_audio import (
+    BITRATE_OPTIONS,
+    SAMPLE_RATE_OPTIONS,
+    SUPPORTED_VIDEO_EXTENSIONS,
+    check_ffmpeg_availability,
+    convert_video_to_audio,
+    convert_video_to_mp3,
+    format_timestamp,
+    parse_timestamp,
+    probe_video_bytes,
+    sanitize_audio_filename,
+    sanitize_mp3_filename,
+)
+from image_resizer import (
+    MAX_DIMENSION_PX,
+    OUTPUT_FORMATS as IMG_OUTPUT_FORMATS,
+    RESAMPLING_FILTERS as IMG_RESAMPLING_FILTERS,
+    SIZE_PRESETS as IMG_SIZE_PRESETS,
+    SUPPORTED_IMAGE_EXTENSIONS,
+    inspect_image_bytes,
+    resize_image_bytes,
+    sanitize_image_filename,
+)
+from audio_extender import (
+    AUDIO_OUTPUT_META,
+    SUPPORTED_AUDIO_INPUT_EXTENSIONS,
+    extend_audio_with_silence,
+    normalize_audio_format,
+    probe_audio_bytes,
+    sanitize_extended_filename,
+)
+from url_to_audio import (
+    check_ytdlp_availability,
+    download_and_convert_url_to_audio,
+    validate_media_url,
+)
 from latex_studio import (
     FORMULA_CATALOG,
     render_latex_equation_image,
@@ -83,9 +119,13 @@ FEATURE_SPLITTER = "PageSlicer · PDF Page Splitter & Slicer"
 FEATURE_ORGANIZER = "PageForge · Rotate, Reorder & Number"
 FEATURE_SECURITY = "GuardPDF · Protect, Watermark & Scrub"
 FEATURE_RASTER = "PixelRender · High-Res PDF to Images"
+FEATURE_IMG_RESIZE = "PixelScale · Image Resizer (W × H px)"
 FEATURE_DIFF = "DiffVision · Visual PDF Comparator"
 FEATURE_EXTRACTOR = "TextScope · OCR & Text Extraction"
 FEATURE_AUDIO = "AudioDoc · PDF Voice Narration"
+FEATURE_VIDEO_AUDIO = "VideoMP3 · Video to Audio MP3 Converter"
+FEATURE_AUDIO_EXTEND = "AudioPad · Extend Song with Silence"
+FEATURE_URL_AUDIO = "LinkAudio · Public URL to Audio (MP3 / WAV / FLAC)"
 FEATURE_COMPRESSOR = "OptiCompress · File Stream Optimizer"
 FEATURE_DOCMORPH = "DocConvert · PDF ⇄ Word & PDF Renamer"
 FEATURE_LATEX = "TeXPublish · LaTeX Documents & Math Studio"
@@ -96,9 +136,13 @@ ALL_FEATURES = [
     FEATURE_ORGANIZER,
     FEATURE_SECURITY,
     FEATURE_RASTER,
+    FEATURE_IMG_RESIZE,
     FEATURE_DIFF,
     FEATURE_EXTRACTOR,
     FEATURE_AUDIO,
+    FEATURE_VIDEO_AUDIO,
+    FEATURE_AUDIO_EXTEND,
+    FEATURE_URL_AUDIO,
     FEATURE_COMPRESSOR,
     FEATURE_DOCMORPH,
     FEATURE_LATEX
@@ -130,11 +174,300 @@ if "joiner_result" not in st.session_state:
 if "uploader_round" not in st.session_state:
     st.session_state.uploader_round = 0
 
+st.session_state.setdefault("video_audio_sig", None)
+st.session_state.setdefault("video_audio_probe", None)
+st.session_state.setdefault("video_audio_probe_error", None)
+st.session_state.setdefault("video_audio_result", None)
+st.session_state.setdefault("px_scale_sig", None)
+st.session_state.setdefault("px_scale_info", None)
+st.session_state.setdefault("px_scale_result", None)
+st.session_state.setdefault("px_scale_jpeg_result", None)
+st.session_state.setdefault("px_scale_w", 3000)
+st.session_state.setdefault("px_scale_h", 3000)
+st.session_state.setdefault("px_scale_lock", False)
+st.session_state.setdefault("audiopad_sig", None)
+st.session_state.setdefault("audiopad_probe", None)
+st.session_state.setdefault("audiopad_probe_error", None)
+st.session_state.setdefault("audiopad_result", None)
+st.session_state.setdefault("audiopad_target_str", "04:00")
+st.session_state.setdefault("audiopad_extra_str", "00:30")
+st.session_state.setdefault("link_audio_result", None)
+st.session_state.setdefault("view_mode", "hub")
 
-# State synchronization callback for tool switching
+# Single source of truth for all 15 tools grouped into 4 clear categories
+ENGINE_CATEGORIES = [
+    ("PDF & Documents", "Assemble, edit, secure, compare, and inspect PDFs."),
+    ("Convert & Publish", "Convert office formats, compress files, and typeset LaTeX."),
+    ("Images", "Render PDF pages to images or resize images to exact pixels."),
+    ("Audio & Video", "Narrate PDFs, extract audio, extend silence, or convert public links."),
+]
+
+ENGINE_CATALOG = [
+    # PDF & Documents
+    {
+        "id": FEATURE_JOINER,
+        "slug": "joiner",
+        "name": "DocMerge",
+        "category": "PDF & Documents",
+        "tag": "MERGE",
+        "hint": "Merge PDFs & images",
+        "desc": "Join PDFs and images (JPG, PNG, WEBP, TIFF) into one PDF or image archive.",
+    },
+    {
+        "id": FEATURE_SPLITTER,
+        "slug": "splitter",
+        "name": "PageSlicer",
+        "category": "PDF & Documents",
+        "tag": "SPLIT",
+        "hint": "Split PDF or extract range",
+        "desc": "Divide multi-page PDFs into single-page ZIPs or extract custom page ranges.",
+    },
+    {
+        "id": FEATURE_ORGANIZER,
+        "slug": "organizer",
+        "name": "PageForge",
+        "category": "PDF & Documents",
+        "tag": "ORGANIZE",
+        "hint": "Rotate, reorder & number",
+        "desc": "Rotate pages, reorder or delete sheets, and stamp dynamic page numbers.",
+    },
+    {
+        "id": FEATURE_SECURITY,
+        "slug": "security",
+        "name": "GuardPDF",
+        "category": "PDF & Documents",
+        "tag": "SECURITY",
+        "hint": "Lock, unlock, watermark & scrub",
+        "desc": "AES password protection, unlocking, watermarks, and metadata privacy scrubbing.",
+    },
+    {
+        "id": FEATURE_DIFF,
+        "slug": "diff",
+        "name": "DiffVision",
+        "category": "PDF & Documents",
+        "tag": "COMPARE",
+        "hint": "Side-by-side PDF diff",
+        "desc": "Compare two PDF versions with pixel diff highlights, metrics, and ZIP reports.",
+    },
+    {
+        "id": FEATURE_EXTRACTOR,
+        "slug": "extractor",
+        "name": "TextScope",
+        "category": "PDF & Documents",
+        "tag": "TEXT / OCR",
+        "hint": "Extract text or run OCR",
+        "desc": "Extract digital text or OCR scanned PDFs; export to Markdown and plain text.",
+    },
+    # Convert & Publish
+    {
+        "id": FEATURE_DOCMORPH,
+        "slug": "docmorph",
+        "name": "DocConvert",
+        "category": "Convert & Publish",
+        "tag": "PDF ⇄ WORD",
+        "hint": "PDF ⇄ Word & rename",
+        "desc": "Convert PDF to Word (.docx), Word to PDF, or clean & rename PDFs.",
+    },
+    {
+        "id": FEATURE_COMPRESSOR,
+        "slug": "comp",
+        "name": "OptiCompress",
+        "category": "Convert & Publish",
+        "tag": "COMPRESS",
+        "hint": "Shrink PDFs & images",
+        "desc": "Compress PDFs and images to a target KB/MB size or quality percentage.",
+    },
+    {
+        "id": FEATURE_LATEX,
+        "slug": "latex",
+        "name": "TeXPublish",
+        "category": "Convert & Publish",
+        "tag": "LATEX",
+        "hint": "LaTeX, math & BibTeX",
+        "desc": "Convert LaTeX to Word/PDF, render equations to 300 DPI PNG, and validate BibTeX.",
+    },
+    # Images
+    {
+        "id": FEATURE_RASTER,
+        "slug": "raster",
+        "name": "PixelRender",
+        "category": "Images",
+        "tag": "PDF → IMG",
+        "hint": "PDF pages → images",
+        "desc": "Export PDF pages as PNG, JPEG, WEBP, or TIFF images at 72–300 DPI.",
+    },
+    {
+        "id": FEATURE_IMG_RESIZE,
+        "slug": "img_resize",
+        "name": "PixelScale",
+        "category": "Images",
+        "tag": "RESIZE PX",
+        "hint": "Resize W × H px (+ JPEG)",
+        "desc": "Resize images to exact dimensions (e.g. 3000 × 3000 px) with pad, crop, or stretch and optional JPEG copy.",
+    },
+    # Audio & Video
+    {
+        "id": FEATURE_AUDIO,
+        "slug": "audio",
+        "name": "AudioDoc",
+        "category": "Audio & Video",
+        "tag": "PDF → MP3",
+        "hint": "PDF → spoken narration",
+        "desc": "Turn PDF text into spoken MP3 audio with accent and pace controls.",
+    },
+    {
+        "id": FEATURE_VIDEO_AUDIO,
+        "slug": "video_audio",
+        "name": "VideoMP3",
+        "category": "Audio & Video",
+        "tag": "VIDEO → AUDIO",
+        "hint": "Video → MP3 / WAV / FLAC",
+        "desc": "Extract audio from MP4, MOV, MKV, AVI, or WEBM into MP3, or WAV/FLAC via dialog.",
+    },
+    {
+        "id": FEATURE_AUDIO_EXTEND,
+        "slug": "audio_extend",
+        "name": "AudioPad",
+        "category": "Audio & Video",
+        "tag": "PAD SILENCE",
+        "hint": "Extend song w/ silence",
+        "desc": "Append blank silence to the end of a song to reach a target length, with optional fade-out.",
+    },
+    {
+        "id": FEATURE_URL_AUDIO,
+        "slug": "url_audio",
+        "name": "LinkAudio",
+        "category": "Audio & Video",
+        "tag": "URL → AUDIO",
+        "hint": "Public URL → MP3/WAV/FLAC",
+        "desc": "Download audio from direct public media links or non-DRM pages (no Spotify/DRM).",
+    },
+]
+
+ENGINE_BY_ID = {item["id"]: item for item in ENGINE_CATALOG}
+st.session_state.setdefault("quick_jump_tool", st.session_state.current_tool)
+
+
+# State synchronization callbacks for navigation
 def set_active_tool(tool_name):
-    """Safely updates active tool in session state so dropdown & cards stay in sync."""
+    """Open the focused workspace for the chosen tool."""
     st.session_state.current_tool = tool_name
+    st.session_state.quick_jump_tool = tool_name
+    st.session_state.view_mode = "tool"
+
+
+def open_hub():
+    """Return to the categorized All Tools overview."""
+    st.session_state.view_mode = "hub"
+
+
+def _on_quick_jump():
+    """Switch tool from the compact workspace top bar."""
+    chosen = st.session_state.quick_jump_tool
+    if chosen:
+        st.session_state.current_tool = chosen
+        st.session_state.view_mode = "tool"
+
+
+@st.dialog("Convert to WAV or FLAC", width="medium", icon=":material/audio_file:")
+def open_lossless_export_dialog(
+    video_bytes: bytes,
+    source_filename: str,
+    default_base_name: str,
+    sample_rate,
+    channels,
+    start_time,
+    end_time,
+    normalize_volume: bool,
+    id3_title,
+    id3_artist,
+    id3_album,
+):
+    """Modal dialog for exporting lossless WAV or FLAC audio from the uploaded video."""
+    st.write("Choose a lossless format for the extracted audio track.")
+    chosen_label = st.segmented_control(
+        "Output format",
+        options=["WAV (Uncompressed PCM)", "FLAC (Lossless compressed)"],
+        default="WAV (Uncompressed PCM)",
+        key="vid_lossless_dlg_format",
+    )
+    is_flac = bool(chosen_label and chosen_label.startswith("FLAC"))
+    target_fmt = "flac" if is_flac else "wav"
+
+    wav_bit_depth = 16
+    flac_level = 5
+    if is_flac:
+        flac_level = st.slider(
+            "FLAC compression level",
+            min_value=0,
+            max_value=12,
+            value=5,
+            key="vid_lossless_dlg_flac_level",
+            help="0 = fastest encoding, 5 = balanced (default), 12 = smallest lossless file.",
+        )
+    else:
+        depth_label = st.segmented_control(
+            "WAV bit depth",
+            options=["16-bit PCM (CD quality)", "24-bit PCM (Studio)"],
+            default="16-bit PCM (CD quality)",
+            key="vid_lossless_dlg_wav_depth",
+        )
+        wav_bit_depth = 24 if (depth_label and depth_label.startswith("24")) else 16
+
+    raw_name = st.text_input(
+        "Output file name",
+        value=default_base_name,
+        key=f"vid_lossless_dlg_name_{source_filename}_{len(video_bytes)}",
+    )
+    final_name = sanitize_audio_filename(raw_name, target_ext=target_fmt, default_name=default_base_name)
+    st.caption(f"Output file: `{final_name}`")
+
+    inherited = [
+        "Keep original sample rate" if sample_rate is None else f"{sample_rate:,} Hz",
+        "Stereo" if channels == 2 else ("Mono" if channels == 1 else "Original channels"),
+    ]
+    if start_time is not None or end_time is not None:
+        st_txt = format_timestamp(start_time or 0.0)
+        en_txt = format_timestamp(end_time) if end_time is not None else "end"
+        inherited.append(f"Trim: {st_txt} – {en_txt}")
+    if normalize_volume:
+        inherited.append("Loudness normalized")
+    st.caption("Inherits settings: " + " · ".join(inherited))
+
+    btn_cancel, btn_convert = st.columns(2)
+    with btn_cancel:
+        if st.button("Cancel", width="stretch", key="vid_lossless_dlg_cancel"):
+            st.rerun()
+    with btn_convert:
+        if st.button(
+            f"Convert to {target_fmt.upper()}",
+            type="primary",
+            icon=":material/graphic_eq:",
+            width="stretch",
+            key="vid_lossless_dlg_submit",
+        ):
+            try:
+                with st.spinner(f"Encoding lossless {target_fmt.upper()} audio..."):
+                    conv_res = convert_video_to_audio(
+                        video_bytes=video_bytes,
+                        filename=source_filename,
+                        output_format=target_fmt,
+                        output_filename=final_name,
+                        sample_rate=sample_rate,
+                        channels=channels,
+                        wav_bit_depth=wav_bit_depth,
+                        flac_compression_level=flac_level,
+                        start_time=start_time,
+                        end_time=end_time,
+                        normalize_volume=normalize_volume,
+                        id3_title=id3_title or None,
+                        id3_artist=id3_artist or None,
+                        id3_album=id3_album or None,
+                    )
+                st.session_state.video_audio_result = conv_res
+                st.rerun()
+            except Exception as exc:
+                st.error(f"{target_fmt.upper()} conversion failed: {exc}")
 
 
 # ==============================================================================
@@ -297,231 +630,203 @@ st.markdown("""
 
 
 # ==============================================================================
-# STUDIO WORKSTATION HEADER
-# ==============================================================================
-
-st.markdown("""
-<div class="studio-hero">
-    <div class="studio-badge">Local Document Engineering Suite · v2.4</div>
-    <div class="studio-title">DOCstudioPro</div>
-    <div class="studio-subtitle">
-        Instrument-grade document engineering and compilation workstation. Synthesize multi-format documents, 
-        convert PDF to Word, slice intervals, stamp watermarks, compare pixel diffs, extract OCR telemetry, 
-        and compile LaTeX sources locally with zero cloud leakage.
-    </div>
-</div>
-""", unsafe_allow_html=True)
-
-
-# ==============================================================================
-# FEATURE CARDS HUB (UNSLOPPED ENGINE SELECTOR)
-# ==============================================================================
-
-st.markdown("### Document Engine Workbench")
-st.caption("Select an engine below or use the dropdown to switch workspaces.")
-
-# Row 1: Document Assembly & Compression
-st.markdown("##### Assembly & Optimization")
-r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(4)
-
-with r1_c1:
-    is_act = (st.session_state.current_tool == FEATURE_JOINER)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">SYNTHESIS</span>
-        <div class="studio-card-title">DocMerge</div>
-        <p class="studio-card-desc">Join PDFs and images (JPG, PNG, WEBP, TIFF) into a unified PDF or image package.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select DocMerge", key="btn_hub_joiner", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_JOINER,))
-
-with r1_c2:
-    is_act = (st.session_state.current_tool == FEATURE_SPLITTER)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">SLICING</span>
-        <div class="studio-card-title">PageSlicer</div>
-        <p class="studio-card-desc">Divide multi-page PDFs into single-page files (ZIP) or extract custom page intervals.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select PageSlicer", key="btn_hub_splitter", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_SPLITTER,))
-
-with r1_c3:
-    is_act = (st.session_state.current_tool == FEATURE_ORGANIZER)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">GEOMETRY</span>
-        <div class="studio-card-title">PageForge</div>
-        <p class="studio-card-desc">Rotate pages, reorder sequences, delete unwanted pages, and stamp dynamic numbers.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select PageForge", key="btn_hub_organizer", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_ORGANIZER,))
-
-with r1_c4:
-    is_act = (st.session_state.current_tool == FEATURE_COMPRESSOR)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">OPTIMIZER</span>
-        <div class="studio-card-title">OptiCompress</div>
-        <p class="studio-card-desc">Compress PDFs & images down to exact target KB/MB or adjustable quality sliders.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select OptiCompress", key="btn_hub_comp", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_COMPRESSOR,))
-
-# Row 2: Security, Inspection & Comparison
-st.markdown("##### Security, Inspection & Comparison")
-r2_c1, r2_c2, r2_c3 = st.columns(3)
-
-with r2_c1:
-    is_act = (st.session_state.current_tool == FEATURE_SECURITY)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">PROTECTION</span>
-        <div class="studio-card-title">GuardPDF</div>
-        <p class="studio-card-desc">AES password encryption, unlock permissions, watermarking, and metadata privacy scrubbing.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select GuardPDF", key="btn_hub_security", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_SECURITY,))
-
-with r2_c2:
-    is_act = (st.session_state.current_tool == FEATURE_DIFF)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">COMPARISON</span>
-        <div class="studio-card-title">DiffVision</div>
-        <p class="studio-card-desc">Compare two PDF versions side-by-side with pixel diff highlights, metrics, and report exports.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select DiffVision", key="btn_hub_diff", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_DIFF,))
-
-with r2_c3:
-    is_act = (st.session_state.current_tool == FEATURE_EXTRACTOR)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">EXTRACTION</span>
-        <div class="studio-card-title">TextScope</div>
-        <p class="studio-card-desc">Extract digital text or run OCR on scanned documents; export to formatted Markdown and TXT.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select TextScope", key="btn_hub_extractor", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_EXTRACTOR,))
-
-# Row 3: Media, Audio & Publishing
-st.markdown("##### Media, Audio & Typesetting")
-r3_c1, r3_c2, r3_c3, r3_c4 = st.columns(4)
-
-with r3_c1:
-    is_act = (st.session_state.current_tool == FEATURE_RASTER)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">RASTERIZE</span>
-        <div class="studio-card-title">PixelRender</div>
-        <p class="studio-card-desc">Export PDF pages into crisp PNG, JPEG, WEBP, or TIFF images with customizable DPI (72-300).</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select PixelRender", key="btn_hub_raster", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_RASTER,))
-
-with r3_c2:
-    is_act = (st.session_state.current_tool == FEATURE_AUDIO)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">NARRATION</span>
-        <div class="studio-card-title">AudioDoc</div>
-        <p class="studio-card-desc">Transform PDFs into spoken audiobooks; listen live in-browser or download high-fidelity MP3s.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select AudioDoc", key="btn_hub_audio", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_AUDIO,))
-
-with r3_c3:
-    is_act = (st.session_state.current_tool == FEATURE_DOCMORPH)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">CONVERSION</span>
-        <div class="studio-card-title">DocConvert</div>
-        <p class="studio-card-desc">Convert PDF to Word (.docx), Word to PDF, or PDF to PDF with custom real-time file renaming.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select DocConvert", key="btn_hub_docmorph", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_DOCMORPH,))
-
-with r3_c4:
-    is_act = (st.session_state.current_tool == FEATURE_LATEX)
-    card_cls = "studio-card active" if is_act else "studio-card"
-    st.markdown(f"""
-    <div class="{card_cls}">
-        <span class="mono-tag">TYPOGRAPHY</span>
-        <div class="studio-card-title">TeXPublish</div>
-        <p class="studio-card-desc">Convert LaTeX to Word & PDF, render math formulas to 300 DPI PNG, and validate BibTeX.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.button("Active" if is_act else "Select TeXPublish", key="btn_hub_latex", type="primary" if is_act else "secondary", use_container_width=True, on_click=set_active_tool, args=(FEATURE_LATEX,))
-
-
-# ==============================================================================
-# TOOL SELECTOR DROPDOWN
-# ==============================================================================
-
-active_tool_selection = st.selectbox(
-    "Active Document Engine:",
-    options=ALL_FEATURES,
-    key="current_tool",
-)
-
-
-# ==============================================================================
-# SIDEBAR NAVIGATION & CONTROLS
+# SIDEBAR NAVIGATION (GROUPED BY CATEGORY)
 # ==============================================================================
 
 with st.sidebar:
     st.markdown("### DOCstudioPro")
-    st.caption("Local Document & PDF Engineering Suite · v2.4")
-    st.info(f"**Active Engine**:\n{st.session_state.current_tool}")
+    st.caption("15 local tools · 4 categories")
+
+    st.button(
+        "All tools (Home)",
+        icon=":material/apps:",
+        key="sidebar_btn_home",
+        type="primary" if st.session_state.view_mode == "hub" else "secondary",
+        width="stretch",
+        on_click=open_hub,
+    )
+
+    sidebar_query = st.text_input(
+        "Find a tool",
+        placeholder="Search (e.g. mp3, 3000, ocr)...",
+        key="sidebar_tool_search",
+        label_visibility="collapsed",
+    ).strip().lower()
 
     st.markdown("---")
-    st.markdown("#### Engine Switcher")
-    tool_icons = {
-        FEATURE_JOINER: "DocMerge",
-        FEATURE_SPLITTER: "PageSlicer",
-        FEATURE_ORGANIZER: "PageForge",
-        FEATURE_SECURITY: "GuardPDF",
-        FEATURE_RASTER: "PixelRender",
-        FEATURE_DIFF: "DiffVision",
-        FEATURE_EXTRACTOR: "TextScope",
-        FEATURE_AUDIO: "AudioDoc",
-        FEATURE_COMPRESSOR: "OptiCompress",
-        FEATURE_DOCMORPH: "DocConvert",
-        FEATURE_LATEX: "TeXPublish"
-    }
-    for feat in ALL_FEATURES:
-        is_cur = (st.session_state.current_tool == feat)
-        display_label = tool_icons.get(feat, feat)
-        st.button(
-            f"{'● ' if is_cur else ''}{display_label}",
-            key=f"sidebar_btn_{feat[:10]}",
-            type="primary" if is_cur else "secondary",
-            use_container_width=True,
-            on_click=set_active_tool,
-            args=(feat,)
+    active_meta = ENGINE_BY_ID.get(st.session_state.current_tool, ENGINE_CATALOG[0])
+
+    for cat_name, _ in ENGINE_CATEGORIES:
+        cat_items = [
+            item for item in ENGINE_CATALOG
+            if item["category"] == cat_name
+            and (
+                not sidebar_query
+                or sidebar_query in item["name"].lower()
+                or sidebar_query in item["hint"].lower()
+                or sidebar_query in item["desc"].lower()
+                or sidebar_query in item["tag"].lower()
+                or sidebar_query in cat_name.lower()
+            )
+        ]
+        if not cat_items:
+            continue
+        is_expanded = bool(
+            sidebar_query
+            or (st.session_state.view_mode == "tool" and active_meta["category"] == cat_name)
+            or (st.session_state.view_mode == "hub" and cat_name in ("Audio & Video", "PDF & Documents"))
         )
+        with st.expander(f"{cat_name} ({len(cat_items)})", expanded=is_expanded):
+            for item in cat_items:
+                is_cur = (
+                    st.session_state.view_mode == "tool"
+                    and st.session_state.current_tool == item["id"]
+                )
+                st.button(
+                    f"{'● ' if is_cur else ''}{item['name']} — {item['hint']}",
+                    key=f"sidebar_btn_{item['id'][:10]}",
+                    type="primary" if is_cur else "secondary",
+                    width="stretch",
+                    help=item["desc"],
+                    on_click=set_active_tool,
+                    args=(item["id"],),
+                )
 
     st.markdown("---")
-    if st.button("🧹 Clear All Session Caches", use_container_width=True):
+    if st.button("Clear all session caches", icon=":material/delete_sweep:", width="stretch", key="sidebar_clear_cache"):
         st.session_state.docx_file = None
         st.session_state.pdf_file = None
         st.session_state.compression_result = None
         st.session_state.joiner_queue = []
         st.session_state.joiner_seen_uids = set()
         st.session_state.joiner_result = None
+        st.session_state.video_audio_sig = None
+        st.session_state.video_audio_probe = None
+        st.session_state.video_audio_probe_error = None
+        st.session_state.video_audio_result = None
+        st.session_state.px_scale_sig = None
+        st.session_state.px_scale_info = None
+        st.session_state.px_scale_result = None
+        st.session_state.px_scale_jpeg_result = None
+        st.session_state.audiopad_sig = None
+        st.session_state.audiopad_probe = None
+        st.session_state.audiopad_probe_error = None
+        st.session_state.audiopad_result = None
+        st.session_state.link_audio_result = None
         st.success("Session reset!")
         st.rerun()
+
+
+# ==============================================================================
+# HOME HUB VIEW (ORGANIZED BY CATEGORY) OR FOCUSED WORKSPACE BAR
+# ==============================================================================
+
+if st.session_state.view_mode == "hub":
+    st.markdown("""
+    <div class="studio-hero">
+        <div class="studio-badge">Local Engineering Suite · 15 Tools · 4 Categories</div>
+        <div class="studio-title">DOCstudioPro</div>
+        <div class="studio-subtitle">
+            Pick a category or search below, then open any tool into its own focused workspace.
+            Everything runs locally with zero cloud leakage.
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    f_col1, f_col2 = st.columns([3, 2])
+    with f_col1:
+        cat_filter = st.segmented_control(
+            "Filter by category",
+            options=["All"] + [c[0] for c in ENGINE_CATEGORIES],
+            default="All",
+            key="hub_category",
+            label_visibility="collapsed",
+        ) or "All"
+    with f_col2:
+        hub_query = st.text_input(
+            "Search tools",
+            placeholder="Search tools (e.g. mp3, wav, 3000, silence, ocr)...",
+            key="hub_tool_search",
+            label_visibility="collapsed",
+        ).strip().lower()
+
+    shown_any = False
+    for cat_name, cat_desc in ENGINE_CATEGORIES:
+        if cat_filter != "All" and cat_name != cat_filter:
+            continue
+        cat_items = [
+            item for item in ENGINE_CATALOG
+            if item["category"] == cat_name
+            and (
+                not hub_query
+                or hub_query in item["name"].lower()
+                or hub_query in item["hint"].lower()
+                or hub_query in item["desc"].lower()
+                or hub_query in item["tag"].lower()
+                or hub_query in cat_name.lower()
+            )
+        ]
+        if not cat_items:
+            continue
+        shown_any = True
+        st.markdown(f"#### {cat_name}")
+        st.caption(cat_desc)
+
+        for row_start in range(0, len(cat_items), 3):
+            row_items = cat_items[row_start:row_start + 3]
+            cols = st.columns(3)
+            for col, item in zip(cols, row_items):
+                with col:
+                    is_act = (st.session_state.current_tool == item["id"])
+                    card_cls = "studio-card active" if is_act else "studio-card"
+                    st.markdown(f"""
+                    <div class="{card_cls}">
+                        <span class="mono-tag">{item['tag']}</span>
+                        <div class="studio-card-title">{item['name']}</div>
+                        <p class="studio-card-desc">{item['desc']}</p>
+                    </div>
+                    """, unsafe_allow_html=True)
+                    st.button(
+                        f"Open {item['name']}",
+                        key=f"btn_hub_{item['slug']}",
+                        type="primary" if is_act else "secondary",
+                        width="stretch",
+                        on_click=set_active_tool,
+                        args=(item["id"],),
+                    )
+        st.markdown("")
+
+    if not shown_any:
+        st.info(f"No tools matched `{hub_query}`. Clear the search or choose **All**.", icon=":material/search_off:")
+
+    # Stop here on the hub so only the clean directory shows without a stacked tool below
+    st.stop()
+
+# Focused workspace top bar (replaces the cluttered 15-card stack)
+if st.session_state.quick_jump_tool != st.session_state.current_tool:
+    st.session_state.quick_jump_tool = st.session_state.current_tool
+
+active_meta = ENGINE_BY_ID.get(st.session_state.current_tool, ENGINE_CATALOG[0])
+nav_c1, nav_c2, nav_c3 = st.columns([1.2, 4.0, 1.8])
+with nav_c1:
+    st.button(
+        "All tools",
+        icon=":material/arrow_back:",
+        key="workspace_back_home",
+        width="stretch",
+        on_click=open_hub,
+    )
+with nav_c2:
+    st.selectbox(
+        "Switch tool",
+        options=ALL_FEATURES,
+        key="quick_jump_tool",
+        label_visibility="collapsed",
+        format_func=lambda fid: f"{ENGINE_BY_ID[fid]['category']}  ·  {ENGINE_BY_ID[fid]['name']} — {ENGINE_BY_ID[fid]['hint']}",
+        on_change=_on_quick_jump,
+    )
+with nav_c3:
+    st.caption(f"Category: **{active_meta['category']}**")
 
 st.markdown("---")
 
@@ -1331,6 +1636,388 @@ elif st.session_state.current_tool == FEATURE_RASTER:
 
 
 # ==============================================================================
+# TOOL 5B: PIXELSCALE (IMAGE RESIZER — EXACT W x H PIXELS)
+# ==============================================================================
+
+elif st.session_state.current_tool == FEATURE_IMG_RESIZE:
+    st.header("PixelScale · Image resizer (exact pixels)")
+    st.markdown(
+        "Resize any image to exact pixel dimensions (for example **3000 × 3000 px**) with "
+        "pad, center-crop, stretch, or aspect-preserving fit modes."
+    )
+
+    up_img = st.file_uploader(
+        "Upload image file",
+        type=SUPPORTED_IMAGE_EXTENSIONS,
+        key="px_scale_uploader",
+        help="Supports PNG, JPEG, WEBP, BMP, and TIFF.",
+    )
+
+    if up_img is None:
+        st.session_state.px_scale_sig = None
+        st.session_state.px_scale_info = None
+        st.session_state.px_scale_result = None
+        st.session_state.px_scale_jpeg_result = None
+        st.info("Upload an image above to set target pixel dimensions (e.g. 3000 × 3000 px).", icon=":material/photo_size_select_large:")
+    else:
+        img_bytes = up_img.getvalue()
+        base_name = os.path.splitext(up_img.name)[0]
+        file_sig = f"{up_img.name}_{len(img_bytes)}"
+
+        if file_sig != st.session_state.px_scale_sig:
+            st.session_state.px_scale_sig = file_sig
+            st.session_state.px_scale_result = None
+            st.session_state.px_scale_jpeg_result = None
+            try:
+                img_info = inspect_image_bytes(img_bytes)
+                st.session_state.px_scale_info = img_info
+                st.session_state.px_scale_w = img_info["width"]
+                st.session_state.px_scale_h = img_info["height"]
+            except Exception as exc:
+                st.session_state.px_scale_info = None
+                st.error(f"Could not read image: {exc}")
+
+        info = st.session_state.px_scale_info
+        if info:
+            orig_w, orig_h = info["width"], info["height"]
+            with st.container(border=True):
+                sm1, sm2, sm3, sm4 = st.columns(4)
+                sm1.metric("Source file", up_img.name)
+                sm2.metric("Original size", f"{orig_w:,} × {orig_h:,} px")
+                sm3.metric("File size", format_size(info["size_bytes"]))
+                dpi_str = f" · {info['dpi'][0]} DPI" if info.get("dpi") else ""
+                sm4.metric("Format", f"{info['format']}{dpi_str}")
+
+            def _apply_preset(pw: int, ph: int):
+                st.session_state.px_scale_w = pw
+                st.session_state.px_scale_h = ph
+
+            def _swap_dims():
+                st.session_state.px_scale_w, st.session_state.px_scale_h = (
+                    st.session_state.px_scale_h,
+                    st.session_state.px_scale_w,
+                )
+
+            def _sync_h_from_w():
+                if st.session_state.get("px_scale_lock") and orig_w > 0:
+                    new_h = round(st.session_state.px_scale_w * orig_h / orig_w)
+                    st.session_state.px_scale_h = max(1, min(MAX_DIMENSION_PX, int(new_h)))
+
+            def _sync_w_from_h():
+                if st.session_state.get("px_scale_lock") and orig_h > 0:
+                    new_w = round(st.session_state.px_scale_h * orig_w / orig_h)
+                    st.session_state.px_scale_w = max(1, min(MAX_DIMENSION_PX, int(new_w)))
+
+            with st.container(border=True):
+                st.subheader("Target dimensions & mode")
+                st.caption("Quick presets:")
+                preset_cols = st.columns(len(IMG_SIZE_PRESETS))
+                for idx, (label, pw, ph) in enumerate(IMG_SIZE_PRESETS):
+                    with preset_cols[idx]:
+                        st.button(
+                            label.split(" ")[0] + " × " + label.split(" ")[2],
+                            key=f"px_preset_{pw}x{ph}",
+                            help=label,
+                            width="stretch",
+                            on_click=_apply_preset,
+                            args=(pw, ph),
+                        )
+
+                dc1, dc2, dc3 = st.columns([2, 2, 1])
+                with dc1:
+                    target_w = st.number_input(
+                        "Width (px)",
+                        min_value=1,
+                        max_value=MAX_DIMENSION_PX,
+                        step=10,
+                        key="px_scale_w",
+                        on_change=_sync_h_from_w,
+                    )
+                with dc2:
+                    target_h = st.number_input(
+                        "Height (px)",
+                        min_value=1,
+                        max_value=MAX_DIMENSION_PX,
+                        step=10,
+                        key="px_scale_h",
+                        on_change=_sync_w_from_h,
+                    )
+                with dc3:
+                    st.write("")
+                    st.button(
+                        "Swap",
+                        icon=":material/swap_horiz:",
+                        width="stretch",
+                        key="px_scale_swap",
+                        help="Swap width and height",
+                        on_click=_swap_dims,
+                    )
+
+                st.checkbox(
+                    "Lock original aspect ratio when typing",
+                    key="px_scale_lock",
+                    help=f"Locks width and height to {orig_w}:{orig_h} while editing dimensions.",
+                )
+
+                mode_options = [
+                    ("pad", "Fit & pad (exact W × H, no crop)"),
+                    ("crop", "Fill & center crop (exact W × H)"),
+                    ("exact", "Stretch exact (W × H)"),
+                    ("contain", "Fit inside (keep aspect, no pad)"),
+                ]
+                mode_labels = {k: v for k, v in mode_options}
+                resize_mode = st.selectbox(
+                    "Resize mode",
+                    options=[k for k, _ in mode_options],
+                    index=0,
+                    format_func=lambda k: mode_labels[k],
+                    key="px_scale_mode",
+                )
+
+                oc1, oc2, oc3 = st.columns(3)
+                with oc1:
+                    fmt_choice = st.selectbox(
+                        "Output format",
+                        options=["Keep original"] + list(IMG_OUTPUT_FORMATS.keys()),
+                        index=0,
+                        key="px_scale_fmt",
+                    )
+                    effective_fmt = info["format"] if fmt_choice == "Keep original" else fmt_choice
+                with oc2:
+                    resample_choice = st.selectbox(
+                        "Resampling filter",
+                        options=list(IMG_RESAMPLING_FILTERS.keys()),
+                        index=0,
+                        key="px_scale_resample",
+                        help="LANCZOS gives the sharpest result for photos and 3000 × 3000 exports. NEAREST preserves hard edges for pixel art.",
+                    )
+                with oc3:
+                    dpi_choice = st.selectbox(
+                        "DPI metadata",
+                        options=[None, 72, 150, 300],
+                        index=0,
+                        format_func=lambda v: "Keep default" if v is None else f"{v} DPI",
+                        key="px_scale_dpi",
+                    )
+
+                supports_alpha = effective_fmt in ("PNG", "WEBP", "TIFF")
+                bg_hex = "#FFFFFF"
+                transparent_pad = False
+                if resize_mode == "pad" or (info["has_alpha"] and not supports_alpha):
+                    pc1, pc2 = st.columns([1, 2])
+                    with pc1:
+                        bg_hex = st.color_picker("Background / pad color", value="#FFFFFF", key="px_scale_bg")
+                    with pc2:
+                        if resize_mode == "pad" and supports_alpha:
+                            transparent_pad = st.checkbox(
+                                "Use transparent padding instead of solid color",
+                                value=info["has_alpha"],
+                                key="px_scale_trans_pad",
+                            )
+                        elif resize_mode == "pad":
+                            st.caption(f"{effective_fmt} does not support transparency; solid background color will be used.")
+
+                img_quality = 92
+                if effective_fmt in ("JPEG", "WEBP"):
+                    img_quality = st.slider(
+                        f"{effective_fmt} quality (%)",
+                        min_value=10,
+                        max_value=100,
+                        value=92,
+                        key="px_scale_quality",
+                    )
+
+                target_ext = IMG_OUTPUT_FORMATS[effective_fmt]["ext"]
+                default_out_name = f"{base_name}_{int(target_w)}x{int(target_h)}"
+                out_name_raw = st.text_input(
+                    "Output file name",
+                    value=default_out_name,
+                    key=f"px_scale_outname_{file_sig}_{int(target_w)}x{int(target_h)}",
+                )
+                effective_out_name = sanitize_image_filename(
+                    out_name_raw, target_ext=target_ext, default_name=default_out_name
+                )
+                st.caption(f"Output file: `{effective_out_name}`")
+
+            action_label = (
+                f"Resize image (fit inside {int(target_w):,} × {int(target_h):,} px)"
+                if resize_mode == "contain"
+                else f"Resize image to {int(target_w):,} × {int(target_h):,} px"
+            )
+            act_c1, act_c2 = st.columns([2, 1])
+            with act_c2:
+                if effective_fmt != "JPEG":
+                    also_jpeg = st.checkbox(
+                        "Also export as JPEG?",
+                        value=False,
+                        key="px_scale_also_jpeg",
+                        help="Generate a matching .jpg copy alongside your resized image.",
+                    )
+                    if also_jpeg:
+                        jpeg_side_quality = st.slider(
+                            "JPEG copy quality (%)",
+                            min_value=10,
+                            max_value=100,
+                            value=img_quality if effective_fmt == "WEBP" else 92,
+                            key="px_scale_jpeg_side_quality",
+                        )
+                    else:
+                        jpeg_side_quality = 92
+                else:
+                    also_jpeg = False
+                    jpeg_side_quality = img_quality
+                    st.caption("Output is already JPEG.")
+            with act_c1:
+                run_resize = st.button(
+                    action_label,
+                    type="primary",
+                    icon=":material/photo_size_select_large:",
+                    width="stretch",
+                    key="px_scale_run_btn",
+                )
+
+            if run_resize:
+                try:
+                    with st.spinner(f"Resizing image to {int(target_w):,} × {int(target_h):,} px..."):
+                        res = resize_image_bytes(
+                            image_bytes=img_bytes,
+                            filename=up_img.name,
+                            width=int(target_w),
+                            height=int(target_h),
+                            mode=resize_mode,
+                            output_format=effective_fmt,
+                            resampling=resample_choice,
+                            quality=img_quality,
+                            dpi=dpi_choice,
+                            background_hex=bg_hex,
+                            transparent_padding=transparent_pad,
+                            output_filename=effective_out_name,
+                        )
+                        jpeg_res = None
+                        if also_jpeg and effective_fmt != "JPEG":
+                            jpeg_out_name = sanitize_image_filename(
+                                out_name_raw, target_ext="jpg", default_name=default_out_name
+                            )
+                            jpeg_res = resize_image_bytes(
+                                image_bytes=img_bytes,
+                                filename=up_img.name,
+                                width=int(target_w),
+                                height=int(target_h),
+                                mode=resize_mode,
+                                output_format="JPEG",
+                                resampling=resample_choice,
+                                quality=jpeg_side_quality,
+                                dpi=dpi_choice,
+                                background_hex=bg_hex,
+                                transparent_padding=False,
+                                output_filename=jpeg_out_name,
+                            )
+                    st.session_state.px_scale_result = res
+                    st.session_state.px_scale_jpeg_result = jpeg_res
+                    if jpeg_res:
+                        st.success(
+                            f"Resized to **{res['width']:,} × {res['height']:,} px** — "
+                            f"{res['format']} ({format_size(res['size_bytes'])}) + JPEG ({format_size(jpeg_res['size_bytes'])})"
+                        )
+                    else:
+                        st.success(f"Resized to **{res['width']:,} × {res['height']:,} px** ({format_size(res['size_bytes'])})")
+                except Exception as exc:
+                    st.error(f"Resize failed: {exc}")
+
+            if st.session_state.px_scale_result:
+                res = st.session_state.px_scale_result
+                jpeg_res = st.session_state.px_scale_jpeg_result
+                st.markdown("---")
+                st.subheader("Resized image preview & download")
+
+                with st.container(border=True):
+                    rm1, rm2, rm3, rm4 = st.columns(4)
+                    rm1.metric("Output pixels", f"{res['width']:,} × {res['height']:,} px")
+                    rm2.metric("Output size", format_size(res["size_bytes"]))
+                    rm3.metric("Format", f"{res['format']}" + (f" · {res['dpi']} DPI" if res.get("dpi") else ""))
+                    scale_x = res["width"] / res["orig_width"] if res["orig_width"] else 1.0
+                    scale_y = res["height"] / res["orig_height"] if res["orig_height"] else 1.0
+                    scale_str = f"{scale_x:.2f}×" if abs(scale_x - scale_y) < 0.01 else f"{scale_x:.2f}× / {scale_y:.2f}×"
+                    rm4.metric("Scale factor", scale_str)
+
+                    pv1, pv2 = st.columns(2)
+                    with pv1:
+                        st.image(img_bytes, caption=f"Original ({res['orig_width']:,} × {res['orig_height']:,} px)", width="stretch")
+                    with pv2:
+                        st.image(res["image_bytes"], caption=f"Resized ({res['width']:,} × {res['height']:,} px)", width="stretch")
+
+                    if res["format"] != "JPEG":
+                        dl_c1, dl_c2 = st.columns([2, 1])
+                        with dl_c1:
+                            st.download_button(
+                                label=f"Download {res['output_filename']} ({res['width']:,} × {res['height']:,} px · {format_size(res['size_bytes'])})",
+                                data=res["image_bytes"],
+                                file_name=res["output_filename"],
+                                mime=res["mime_type"],
+                                type="primary",
+                                icon=":material/download:",
+                                width="stretch",
+                                key="px_scale_download_btn",
+                            )
+                        with dl_c2:
+                            if jpeg_res:
+                                st.download_button(
+                                    label=f"Download JPEG ({format_size(jpeg_res['size_bytes'])})",
+                                    data=jpeg_res["image_bytes"],
+                                    file_name=jpeg_res["output_filename"],
+                                    mime="image/jpeg",
+                                    type="secondary",
+                                    icon=":material/download:",
+                                    width="stretch",
+                                    key="px_scale_download_jpeg_btn",
+                                )
+                            else:
+                                if st.button(
+                                    "Need JPEG too?",
+                                    type="secondary",
+                                    icon=":material/image:",
+                                    width="stretch",
+                                    key="px_scale_make_jpeg_btn",
+                                    help="Generate a matching JPEG copy at the same pixel dimensions.",
+                                ):
+                                    try:
+                                        with st.spinner("Creating JPEG copy..."):
+                                            jpeg_out_name = sanitize_image_filename(
+                                                os.path.splitext(res["output_filename"])[0],
+                                                target_ext="jpg",
+                                                default_name=default_out_name,
+                                            )
+                                            st.session_state.px_scale_jpeg_result = resize_image_bytes(
+                                                image_bytes=img_bytes,
+                                                filename=up_img.name,
+                                                width=res["width"],
+                                                height=res["height"],
+                                                mode=res["mode"],
+                                                output_format="JPEG",
+                                                resampling=res["resampling"],
+                                                quality=jpeg_side_quality,
+                                                dpi=res.get("dpi"),
+                                                background_hex=bg_hex,
+                                                transparent_padding=False,
+                                                output_filename=jpeg_out_name,
+                                            )
+                                        st.rerun()
+                                    except Exception as exc:
+                                        st.error(f"JPEG export failed: {exc}")
+                    else:
+                        st.download_button(
+                            label=f"Download {res['output_filename']} ({res['width']:,} × {res['height']:,} px · {format_size(res['size_bytes'])})",
+                            data=res["image_bytes"],
+                            file_name=res["output_filename"],
+                            mime=res["mime_type"],
+                            type="primary",
+                            icon=":material/download:",
+                            width="stretch",
+                            key="px_scale_download_btn",
+                        )
+
+
+# ==============================================================================
 # TOOL 6: ⚖️ DIFFVISION (VISUAL PDF COMPARATOR)
 # ==============================================================================
 
@@ -1566,6 +2253,778 @@ elif st.session_state.current_tool == FEATURE_AUDIO:
 
             with st.expander("Show Spoken Narration Transcript"):
                 st.write(txt_info["text"])
+
+
+# ==============================================================================
+# TOOL 8B: VIDEOMP3 (VIDEO TO AUDIO MP3 CONVERTER)
+# ==============================================================================
+
+elif st.session_state.current_tool == FEATURE_VIDEO_AUDIO:
+    st.header("VideoMP3 · Video to audio converter (MP3 / WAV / FLAC)")
+    st.markdown(
+        "Extract clean audio tracks from local video files (MP4, MOV, MKV, AVI, WEBM, and more) "
+        "into MP3 — or open the lossless dialog to export **WAV** or **FLAC** — with trimming, loudness normalization, and tags."
+    )
+
+    ffmpeg_ready, ffmpeg_status = check_ffmpeg_availability()
+    if ffmpeg_ready:
+        st.caption(f":material/check_circle: {ffmpeg_status} · Processing runs 100% locally.")
+    else:
+        st.error(ffmpeg_status)
+
+    uploaded_video = st.file_uploader(
+        "Upload video file",
+        type=SUPPORTED_VIDEO_EXTENSIONS,
+        key="video_mp3_uploader",
+        help="Supported formats: MP4, MOV, MKV, AVI, WEBM, FLV, WMV, M4V, 3GP, MPEG, MPG, TS, OGV (up to 500 MB).",
+    )
+
+    if uploaded_video is None:
+        st.session_state.video_audio_sig = None
+        st.session_state.video_audio_probe = None
+        st.session_state.video_audio_probe_error = None
+        st.session_state.video_audio_result = None
+        st.info("Upload a video file above to inspect its audio stream and convert it to MP3.", icon=":material/movie:")
+    else:
+        video_bytes = uploaded_video.getvalue()
+        base_name = os.path.splitext(uploaded_video.name)[0]
+        file_sig = f"{uploaded_video.name}_{len(video_bytes)}"
+
+        if file_sig != st.session_state.video_audio_sig:
+            st.session_state.video_audio_sig = file_sig
+            st.session_state.video_audio_result = None
+            st.session_state.video_audio_probe = None
+            st.session_state.video_audio_probe_error = None
+            if ffmpeg_ready:
+                try:
+                    with st.spinner("Inspecting video streams..."):
+                        st.session_state.video_audio_probe = probe_video_bytes(
+                            video_bytes, filename=uploaded_video.name
+                        )
+                except Exception as exc:
+                    st.session_state.video_audio_probe_error = str(exc)
+
+        probe_info = st.session_state.video_audio_probe
+        probe_error = st.session_state.video_audio_probe_error
+
+        with st.container(border=True):
+            vm1, vm2, vm3, vm4 = st.columns(4)
+            vm1.metric("Source file", uploaded_video.name)
+            vm2.metric("Video size", format_size(len(video_bytes)))
+            duration_label = (
+                format_timestamp(probe_info.get("duration_seconds"))
+                if probe_info and probe_info.get("duration_seconds") is not None
+                else "Unknown"
+            )
+            vm3.metric("Duration", duration_label)
+            if probe_info and probe_info.get("has_audio"):
+                sr_val = probe_info.get("audio_sample_rate")
+                sr_str = f"{sr_val:,} Hz" if sr_val else "Unknown rate"
+                vm4.metric("Audio stream", f"{(probe_info.get('audio_codec') or 'audio').upper()} · {sr_str}")
+            elif probe_info:
+                vm4.metric("Audio stream", "None detected")
+            else:
+                vm4.metric("Audio stream", "Unavailable")
+
+            if probe_info:
+                meta_bits = []
+                if probe_info.get("video_codec"):
+                    meta_bits.append(f"Video: {probe_info['video_codec'].upper()}")
+                if probe_info.get("resolution"):
+                    meta_bits.append(f"Resolution: {probe_info['resolution']}")
+                if probe_info.get("audio_channels"):
+                    meta_bits.append(f"Channels: {probe_info['audio_channels']}")
+                if probe_info.get("bitrate_kbps"):
+                    meta_bits.append(f"Total bitrate: {probe_info['bitrate_kbps']} kbps")
+                if meta_bits:
+                    st.caption(" · ".join(meta_bits))
+
+            if st.checkbox("Preview source video", value=False, key="vid_mp3_preview_src"):
+                st.video(video_bytes)
+
+        if probe_error:
+            st.error(f"Could not inspect video metadata: {probe_error}")
+        elif probe_info and not probe_info.get("has_audio"):
+            st.warning("This video does not contain an audio track to extract.", icon=":material/volume_off:")
+
+        has_valid_audio = bool(ffmpeg_ready and probe_info and probe_info.get("has_audio"))
+
+        with st.container(border=True):
+            st.subheader("Audio output settings")
+
+            fn_col, ext_col = st.columns([4, 1])
+            with fn_col:
+                out_name_raw = st.text_input(
+                    "Output file name",
+                    value=f"{base_name}_audio",
+                    key=f"vid_mp3_outname_{file_sig}",
+                )
+            with ext_col:
+                st.text_input(
+                    "Format",
+                    value=".mp3",
+                    disabled=True,
+                    key="vid_mp3_ext_display",
+                )
+
+            effective_mp3_name = sanitize_mp3_filename(out_name_raw, default_name=f"{base_name}_audio")
+            st.caption(f"Output file: `{effective_mp3_name}`")
+
+            opt_c1, opt_c2, opt_c3 = st.columns(3)
+            with opt_c1:
+                selected_bitrate = st.select_slider(
+                    "MP3 bitrate (kbps)",
+                    options=BITRATE_OPTIONS,
+                    value=192,
+                    key="vid_mp3_bitrate",
+                    help="128 kbps works well for speech, 192 kbps is balanced, 320 kbps is maximum MP3 quality.",
+                )
+            with opt_c2:
+                selected_sr = st.selectbox(
+                    "Sample rate",
+                    options=[None] + SAMPLE_RATE_OPTIONS,
+                    index=2,
+                    format_func=lambda v: "Keep original" if v is None else f"{v:,} Hz",
+                    key="vid_mp3_samplerate",
+                )
+            with opt_c3:
+                channel_label = st.segmented_control(
+                    "Channels",
+                    options=["Stereo", "Mono", "Original"],
+                    default="Stereo",
+                    key="vid_mp3_channels",
+                )
+                channel_map = {"Stereo": 2, "Mono": 1, "Original": None}
+                selected_channels = channel_map.get(channel_label, 2)
+
+            src_duration = probe_info.get("duration_seconds") if probe_info else None
+            normalize_flag = st.checkbox(
+                "Normalize loudness (EBU R128)",
+                value=False,
+                key="vid_mp3_normalize",
+                help="Balances quiet and loud speech or music sections using FFmpeg loudnorm.",
+            )
+            trim_enabled = st.checkbox(
+                "Trim audio segment (start and end time)",
+                value=False,
+                key="vid_mp3_trim_enabled",
+            )
+
+            start_sec = None
+            end_sec = None
+            trim_valid = True
+            if trim_enabled:
+                tc1, tc2 = st.columns(2)
+                with tc1:
+                    start_str = st.text_input(
+                        "Start time (MM:SS or HH:MM:SS)",
+                        value="00:00",
+                        key=f"vid_mp3_start_{file_sig}",
+                    )
+                with tc2:
+                    default_end = format_timestamp(src_duration) if src_duration is not None else ""
+                    end_str = st.text_input(
+                        "End time (optional, MM:SS or HH:MM:SS)",
+                        value=default_end,
+                        key=f"vid_mp3_end_{file_sig}",
+                    )
+                try:
+                    start_sec = parse_timestamp(start_str) if start_str.strip() else 0.0
+                    end_sec = parse_timestamp(end_str) if end_str.strip() else None
+                    if end_sec is not None and end_sec <= start_sec:
+                        st.error("End time must be greater than start time.")
+                        trim_valid = False
+                    elif src_duration is not None and start_sec >= src_duration:
+                        st.error(f"Start time must be earlier than {format_timestamp(src_duration)}.")
+                        trim_valid = False
+                except ValueError as exc:
+                    st.error(str(exc))
+                    trim_valid = False
+
+            with st.expander("Optional MP3 ID3 tags", expanded=False):
+                tag_c1, tag_c2, tag_c3 = st.columns(3)
+                with tag_c1:
+                    id3_title = st.text_input("Title", value=base_name, key=f"vid_mp3_title_{file_sig}")
+                with tag_c2:
+                    id3_artist = st.text_input("Artist", value="", key=f"vid_mp3_artist_{file_sig}")
+                with tag_c3:
+                    id3_album = st.text_input("Album", value="", key=f"vid_mp3_album_{file_sig}")
+
+        act_col1, act_col2 = st.columns([2, 1])
+        with act_col1:
+            if st.button(
+                "Extract audio to MP3",
+                type="primary",
+                icon=":material/graphic_eq:",
+                width="stretch",
+                disabled=not (has_valid_audio and trim_valid),
+                key="vid_mp3_extract_btn",
+            ):
+                try:
+                    with st.spinner(f"Extracting MP3 audio at {selected_bitrate} kbps..."):
+                        conv_res = convert_video_to_mp3(
+                            video_bytes=video_bytes,
+                            filename=uploaded_video.name,
+                            output_filename=effective_mp3_name,
+                            bitrate_kbps=selected_bitrate,
+                            sample_rate=selected_sr,
+                            channels=selected_channels,
+                            start_time=start_sec if trim_enabled else None,
+                            end_time=end_sec if trim_enabled else None,
+                            normalize_volume=normalize_flag,
+                            id3_title=id3_title or None,
+                            id3_artist=id3_artist or None,
+                            id3_album=id3_album or None,
+                        )
+                    st.session_state.video_audio_result = conv_res
+                    st.success(f"MP3 ready: `{conv_res['output_filename']}` ({format_size(conv_res['size_bytes'])})")
+                except Exception as exc:
+                    st.error(f"Video to MP3 conversion failed: {exc}")
+        with act_col2:
+            if st.button(
+                "Convert to WAV or FLAC...",
+                type="secondary",
+                icon=":material/audio_file:",
+                width="stretch",
+                disabled=not (has_valid_audio and trim_valid),
+                key="vid_mp3_open_lossless_btn",
+            ):
+                open_lossless_export_dialog(
+                    video_bytes=video_bytes,
+                    source_filename=uploaded_video.name,
+                    default_base_name=out_name_raw or f"{base_name}_audio",
+                    sample_rate=selected_sr,
+                    channels=selected_channels,
+                    start_time=start_sec if trim_enabled else None,
+                    end_time=end_sec if trim_enabled else None,
+                    normalize_volume=normalize_flag,
+                    id3_title=id3_title or None,
+                    id3_artist=id3_artist or None,
+                    id3_album=id3_album or None,
+                )
+
+        if st.session_state.video_audio_result:
+            res = st.session_state.video_audio_result
+            fmt_label = res.get("format_label", "MP3")
+            mime_type = res.get("mime_type", "audio/mpeg")
+            st.markdown("---")
+            st.subheader(f"Extracted {fmt_label} preview & download")
+
+            with st.container(border=True):
+                rm1, rm2, rm3, rm4 = st.columns(4)
+                rm1.metric(f"{fmt_label} size", format_size(res["size_bytes"]))
+                rm2.metric(
+                    "Duration",
+                    format_timestamp(res.get("duration_seconds"))
+                    if res.get("duration_seconds") is not None
+                    else "Unknown",
+                )
+                rm3.metric(
+                    "Encoding",
+                    res.get("quality_summary", f"{res['bitrate_kbps']} kbps"),
+                )
+                delta_str = (
+                    f"-{res['reduction_percent']:.1f}% vs video"
+                    if res["reduction_percent"] >= 0
+                    else f"+{abs(res['reduction_percent']):.1f}% vs video"
+                )
+                rm4.metric("Size change", delta_str)
+
+                st.audio(res["audio_bytes"], format=mime_type)
+
+                dl_col, conv_col = st.columns([2, 1])
+                with dl_col:
+                    st.download_button(
+                        label=f"Download {res['output_filename']} ({format_size(res['size_bytes'])})",
+                        data=res["audio_bytes"],
+                        file_name=res["output_filename"],
+                        mime=mime_type,
+                        type="primary",
+                        icon=":material/download:",
+                        width="stretch",
+                        key="vid_audio_download_btn",
+                    )
+                with conv_col:
+                    if st.button(
+                        "Also convert to WAV / FLAC...",
+                        type="secondary",
+                        icon=":material/audio_file:",
+                        width="stretch",
+                        disabled=not (has_valid_audio and trim_valid),
+                        key="vid_audio_reexport_lossless_btn",
+                    ):
+                        open_lossless_export_dialog(
+                            video_bytes=video_bytes,
+                            source_filename=uploaded_video.name,
+                            default_base_name=out_name_raw or f"{base_name}_audio",
+                            sample_rate=selected_sr,
+                            channels=selected_channels,
+                            start_time=start_sec if trim_enabled else None,
+                            end_time=end_sec if trim_enabled else None,
+                            normalize_volume=normalize_flag,
+                            id3_title=id3_title or None,
+                            id3_artist=id3_artist or None,
+                            id3_album=id3_album or None,
+                        )
+
+
+# ==============================================================================
+# TOOL 8C: AUDIOPAD (EXTEND SONG WITH SILENCE AT THE END)
+# ==============================================================================
+
+elif st.session_state.current_tool == FEATURE_AUDIO_EXTEND:
+    st.header("AudioPad · Extend song with silence")
+    st.markdown(
+        "Increase the total length of any song or audio clip by appending clean blank silence at the end. "
+        "Pick an exact target duration or specify how much silence to add."
+    )
+
+    ffmpeg_ready, ffmpeg_status = check_ffmpeg_availability()
+    if ffmpeg_ready:
+        st.caption(f":material/check_circle: {ffmpeg_status} · Processing runs 100% locally.")
+    else:
+        st.error(ffmpeg_status)
+
+    up_song = st.file_uploader(
+        "Upload song or audio file",
+        type=SUPPORTED_AUDIO_INPUT_EXTENSIONS,
+        key="audiopad_uploader",
+        help="Supports MP3, WAV, FLAC, M4A, AAC, OGG, OPUS, and WMA.",
+    )
+
+    if up_song is None:
+        st.session_state.audiopad_sig = None
+        st.session_state.audiopad_probe = None
+        st.session_state.audiopad_probe_error = None
+        st.session_state.audiopad_result = None
+        st.info("Upload an audio track above to extend its length with blank silence at the end.", icon=":material/music_note:")
+    else:
+        song_bytes = up_song.getvalue()
+        base_name = os.path.splitext(up_song.name)[0]
+        src_ext = os.path.splitext(up_song.name)[1].lower().lstrip(".") or "mp3"
+        default_fmt = normalize_audio_format(src_ext)
+        file_sig = f"{up_song.name}_{len(song_bytes)}"
+
+        if file_sig != st.session_state.audiopad_sig:
+            st.session_state.audiopad_sig = file_sig
+            st.session_state.audiopad_result = None
+            st.session_state.audiopad_probe = None
+            st.session_state.audiopad_probe_error = None
+            if ffmpeg_ready:
+                try:
+                    with st.spinner("Inspecting audio track..."):
+                        info = probe_audio_bytes(song_bytes, filename=up_song.name)
+                    st.session_state.audiopad_probe = info
+                    src_d = info.get("duration_seconds")
+                    if src_d and src_d > 0:
+                        st.session_state.audiopad_target_str = format_timestamp(src_d + 60.0)
+                        st.session_state.audiopad_extra_str = "00:30"
+                except Exception as exc:
+                    st.session_state.audiopad_probe_error = str(exc)
+
+        probe_info = st.session_state.audiopad_probe
+        probe_error = st.session_state.audiopad_probe_error
+        src_dur = probe_info.get("duration_seconds") if probe_info else None
+
+        with st.container(border=True):
+            am1, am2, am3, am4 = st.columns(4)
+            am1.metric("Source file", up_song.name)
+            am2.metric("Original length", format_timestamp(src_dur) if src_dur is not None else "Unknown")
+            am3.metric("File size", format_size(len(song_bytes)))
+            sr_val = probe_info.get("audio_sample_rate") if probe_info else None
+            am4.metric("Format", f"{src_ext.upper()}" + (f" · {sr_val:,} Hz" if sr_val else ""))
+
+            if st.checkbox("Preview original track", value=False, key="audiopad_preview_src"):
+                st.audio(song_bytes, format=AUDIO_OUTPUT_META[default_fmt]["mime"])
+
+        if probe_error:
+            st.error(f"Could not inspect audio file: {probe_error}")
+        elif probe_info and not probe_info.get("has_audio"):
+            st.warning("No audio stream was found in this file.")
+
+        can_extend = bool(ffmpeg_ready and probe_info and probe_info.get("has_audio") and src_dur and src_dur > 0)
+
+        def _add_quick_silence(add_sec: float):
+            if src_dur is not None:
+                st.session_state.audiopad_target_str = format_timestamp(src_dur + add_sec)
+            st.session_state.audiopad_extra_str = format_timestamp(add_sec)
+
+        with st.container(border=True):
+            st.subheader("Silence & duration settings")
+
+            ext_mode = st.segmented_control(
+                "How do you want to extend?",
+                options=["Set target total length", "Add silence duration"],
+                default="Set target total length",
+                key="audiopad_mode",
+            )
+            use_target_mode = (ext_mode != "Add silence duration")
+
+            st.caption("Quick silence presets:")
+            qp_cols = st.columns(5)
+            for idx, (qlabel, qsec) in enumerate([
+                ("+15s", 15.0),
+                ("+30s", 30.0),
+                ("+1 min", 60.0),
+                ("+2 min", 120.0),
+                ("+5 min", 300.0),
+            ]):
+                with qp_cols[idx]:
+                    st.button(
+                        qlabel,
+                        key=f"audiopad_quick_{int(qsec)}",
+                        width="stretch",
+                        on_click=_add_quick_silence,
+                        args=(qsec,),
+                    )
+
+            extra_sec_arg = None
+            target_sec_arg = None
+            dur_valid = False
+            preview_added = None
+            preview_total = None
+
+            if use_target_mode:
+                target_str = st.text_input(
+                    "Target total length (MM:SS or HH:MM:SS)",
+                    key="audiopad_target_str",
+                    help="Blank silence is added at the end until the song reaches this exact duration.",
+                )
+                try:
+                    parsed_target = parse_timestamp(target_str)
+                    if src_dur is not None and parsed_target <= src_dur:
+                        st.error(
+                            f"Target length ({format_timestamp(parsed_target)}) must be longer than "
+                            f"the original track ({format_timestamp(src_dur)})."
+                        )
+                    else:
+                        target_sec_arg = parsed_target
+                        preview_total = parsed_target
+                        preview_added = (parsed_target - src_dur) if src_dur is not None else None
+                        dur_valid = True
+                except ValueError as exc:
+                    st.error(str(exc))
+            else:
+                extra_str = st.text_input(
+                    "Blank silence to add at the end (MM:SS or HH:MM:SS)",
+                    key="audiopad_extra_str",
+                    help="Example: 00:30 adds 30 seconds, 02:00 adds 2 minutes.",
+                )
+                try:
+                    parsed_extra = parse_timestamp(extra_str)
+                    if parsed_extra <= 0:
+                        st.error("Silence duration must be greater than 0 seconds.")
+                    else:
+                        extra_sec_arg = parsed_extra
+                        preview_added = parsed_extra
+                        preview_total = (src_dur + parsed_extra) if src_dur is not None else None
+                        dur_valid = True
+                except ValueError as exc:
+                    st.error(str(exc))
+
+            if dur_valid and src_dur is not None and preview_added is not None and preview_total is not None:
+                st.info(
+                    f"Original: **{format_timestamp(src_dur)}**  +  "
+                    f"Blank silence: **{format_timestamp(preview_added)}**  =  "
+                    f"Final length: **{format_timestamp(preview_total)}**",
+                    icon=":material/schedule:",
+                )
+
+            fade_enabled = st.checkbox(
+                "Add gentle fade-out before silence starts",
+                value=False,
+                key="audiopad_fade_enabled",
+            )
+            fade_sec = 0.0
+            if fade_enabled:
+                max_fade = float(min(15.0, max(1.0, src_dur or 5.0)))
+                fade_sec = st.slider(
+                    "Fade-out duration (seconds)",
+                    min_value=0.5,
+                    max_value=max_fade,
+                    value=min(3.0, max_fade),
+                    step=0.5,
+                    key="audiopad_fade_sec",
+                )
+
+            oc1, oc2 = st.columns(2)
+            with oc1:
+                fmt_choice = st.selectbox(
+                    "Output format",
+                    options=["Keep original"] + [AUDIO_OUTPUT_META[k]["label"] for k in AUDIO_OUTPUT_META],
+                    index=0,
+                    key="audiopad_out_fmt",
+                )
+                effective_fmt = default_fmt if fmt_choice == "Keep original" else fmt_choice.lower()
+            with oc2:
+                ap_bitrate = 192
+                ap_wav_depth = 16
+                ap_flac_lvl = 5
+                if effective_fmt in ("mp3", "m4a", "ogg"):
+                    ap_bitrate = st.select_slider(
+                        "Audio bitrate (kbps)",
+                        options=BITRATE_OPTIONS,
+                        value=192,
+                        key="audiopad_bitrate",
+                    )
+                elif effective_fmt == "wav":
+                    depth_lbl = st.segmented_control(
+                        "WAV bit depth",
+                        options=["16-bit PCM", "24-bit PCM"],
+                        default="16-bit PCM",
+                        key="audiopad_wav_depth",
+                    )
+                    ap_wav_depth = 24 if (depth_lbl and depth_lbl.startswith("24")) else 16
+                elif effective_fmt == "flac":
+                    ap_flac_lvl = st.slider(
+                        "FLAC compression level",
+                        min_value=0,
+                        max_value=12,
+                        value=5,
+                        key="audiopad_flac_lvl",
+                    )
+
+            target_ext = AUDIO_OUTPUT_META[effective_fmt]["ext"]
+            default_out = f"{base_name}_extended"
+            raw_out_name = st.text_input(
+                "Output file name",
+                value=default_out,
+                key=f"audiopad_outname_{file_sig}",
+            )
+            effective_out_name = sanitize_extended_filename(
+                raw_out_name, target_ext=target_ext, default_name=default_out
+            )
+            st.caption(f"Output file: `{effective_out_name}`")
+
+        btn_label = (
+            f"Extend song to {format_timestamp(preview_total)}"
+            if preview_total is not None
+            else "Extend song with silence"
+        )
+        if st.button(
+            btn_label,
+            type="primary",
+            icon=":material/more_time:",
+            width="stretch",
+            disabled=not (can_extend and dur_valid),
+            key="audiopad_run_btn",
+        ):
+            try:
+                with st.spinner("Appending silence and encoding audio..."):
+                    ap_res = extend_audio_with_silence(
+                        audio_bytes=song_bytes,
+                        filename=up_song.name,
+                        extra_seconds=extra_sec_arg,
+                        target_total_seconds=target_sec_arg,
+                        output_format=effective_fmt,
+                        output_filename=effective_out_name,
+                        bitrate_kbps=ap_bitrate,
+                        wav_bit_depth=ap_wav_depth,
+                        flac_compression_level=ap_flac_lvl,
+                        fade_out_seconds=fade_sec,
+                    )
+                st.session_state.audiopad_result = ap_res
+                st.success(
+                    f"Extended to **{format_timestamp(ap_res['duration_seconds'])}** "
+                    f"(+{format_timestamp(ap_res['added_silence_seconds'])} silence)"
+                )
+            except Exception as exc:
+                st.error(f"Audio extension failed: {exc}")
+
+        if st.session_state.audiopad_result:
+            res = st.session_state.audiopad_result
+            st.markdown("---")
+            st.subheader(f"Extended {res['format_label']} preview & download")
+
+            with st.container(border=True):
+                rm1, rm2, rm3, rm4 = st.columns(4)
+                rm1.metric("Original length", format_timestamp(res["orig_duration_seconds"]))
+                rm2.metric("Silence added", f"+{format_timestamp(res['added_silence_seconds'])}")
+                rm3.metric("Final length", format_timestamp(res["duration_seconds"]))
+                rm4.metric("Output size", format_size(res["size_bytes"]))
+
+                st.audio(res["audio_bytes"], format=res["mime_type"])
+
+                st.download_button(
+                    label=f"Download {res['output_filename']} ({format_timestamp(res['duration_seconds'])} · {format_size(res['size_bytes'])})",
+                    data=res["audio_bytes"],
+                    file_name=res["output_filename"],
+                    mime=res["mime_type"],
+                    type="primary",
+                    icon=":material/download:",
+                    width="stretch",
+                    key="audiopad_download_btn",
+                )
+
+
+# ==============================================================================
+# TOOL 8D: LINKAUDIO (PUBLIC NON-DRM URL TO MP3 / WAV / FLAC)
+# ==============================================================================
+
+elif st.session_state.current_tool == FEATURE_URL_AUDIO:
+    st.header("LinkAudio · Public URL to audio (MP3 / WAV / FLAC)")
+    st.markdown(
+        "Paste a direct public media URL (`.mp4`, `.mp3`, `.wav`, `.m4a`, `.webm`, etc.) or a public non-DRM "
+        "video/audio page (such as your own uploads or Creative Commons content on YouTube, public websites, or public Instagram posts) "
+        "to download and convert its audio locally."
+    )
+    st.info(
+        "Use only with content you own or have permission to download. "
+        "Spotify, Apple Music, and other DRM-protected, private, paywalled, or login/CAPTCHA-gated links are not supported.",
+        icon=":material/info:",
+    )
+
+    ffmpeg_ready, ffmpeg_status = check_ffmpeg_availability()
+    ytdlp_ready, ytdlp_status = check_ytdlp_availability()
+    status_parts = [ffmpeg_status, ytdlp_status]
+    if ffmpeg_ready and ytdlp_ready:
+        st.caption(f":material/check_circle: {' · '.join(status_parts)}")
+    else:
+        if not ffmpeg_ready:
+            st.error(ffmpeg_status)
+        if not ytdlp_ready:
+            st.warning(ytdlp_status)
+
+    with st.container(border=True):
+        url_input = st.text_input(
+            "Public media or page URL",
+            placeholder="https://example.com/lecture.mp4 or https://www.youtube.com/watch?v=...",
+            key="link_audio_url_input",
+        )
+
+        # Inline live URL validation feedback for unsupported/DRM/invalid links
+        url_error = None
+        if url_input and url_input.strip():
+            try:
+                validate_media_url(url_input, resolve_dns=False)
+            except ValueError as exc:
+                url_error = str(exc)
+                st.error(url_error)
+
+        opt_c1, opt_c2, opt_c3 = st.columns(3)
+        with opt_c1:
+            la_fmt_label = st.segmented_control(
+                "Output format",
+                options=["MP3", "WAV", "FLAC"],
+                default="MP3",
+                key="link_audio_fmt",
+            )
+            la_fmt = (la_fmt_label or "MP3").lower()
+        with opt_c2:
+            la_sr = st.selectbox(
+                "Sample rate",
+                options=[None] + SAMPLE_RATE_OPTIONS,
+                index=2,
+                format_func=lambda v: "Keep original" if v is None else f"{v:,} Hz",
+                key="link_audio_sr",
+            )
+        with opt_c3:
+            la_ch_label = st.segmented_control(
+                "Channels",
+                options=["Stereo", "Mono", "Original"],
+                default="Stereo",
+                key="link_audio_ch",
+            )
+            la_channels = {"Stereo": 2, "Mono": 1, "Original": None}.get(la_ch_label, 2)
+
+        la_bitrate = 192
+        la_wav_depth = 16
+        la_flac_lvl = 5
+        if la_fmt == "mp3":
+            la_bitrate = st.select_slider(
+                "MP3 bitrate (kbps)",
+                options=BITRATE_OPTIONS,
+                value=192,
+                key="link_audio_bitrate",
+            )
+        elif la_fmt == "wav":
+            depth_lbl = st.segmented_control(
+                "WAV bit depth",
+                options=["16-bit PCM (CD quality)", "24-bit PCM (Studio)"],
+                default="16-bit PCM (CD quality)",
+                key="link_audio_wav_depth",
+            )
+            la_wav_depth = 24 if (depth_lbl and depth_lbl.startswith("24")) else 16
+        else:
+            la_flac_lvl = st.slider(
+                "FLAC compression level",
+                min_value=0,
+                max_value=12,
+                value=5,
+                key="link_audio_flac_lvl",
+            )
+
+        la_normalize = st.checkbox(
+            "Normalize loudness (EBU R128)",
+            value=False,
+            key="link_audio_normalize",
+        )
+        la_custom_name = st.text_input(
+            "Output file name (optional — defaults to media title)",
+            value="",
+            placeholder="my_audio_track",
+            key="link_audio_outname",
+        )
+
+    can_fetch = bool(ffmpeg_ready and url_input and url_input.strip() and not url_error)
+    if st.button(
+        f"Download & convert to {la_fmt.upper()}",
+        type="primary",
+        icon=":material/download:",
+        width="stretch",
+        disabled=not can_fetch,
+        key="link_audio_run_btn",
+    ):
+        try:
+            with st.spinner(f"Fetching public non-DRM media and encoding {la_fmt.upper()}..."):
+                la_res = download_and_convert_url_to_audio(
+                    url=url_input,
+                    output_format=la_fmt,
+                    output_filename=la_custom_name or None,
+                    bitrate_kbps=la_bitrate,
+                    sample_rate=la_sr,
+                    channels=la_channels,
+                    wav_bit_depth=la_wav_depth,
+                    flac_compression_level=la_flac_lvl,
+                    normalize_volume=la_normalize,
+                )
+            st.session_state.link_audio_result = la_res
+            st.success(f"Ready: `{la_res['output_filename']}` ({format_size(la_res['size_bytes'])})")
+        except Exception as exc:
+            st.error(str(exc))
+
+    if st.session_state.link_audio_result:
+        res = st.session_state.link_audio_result
+        st.markdown("---")
+        st.subheader(f"Downloaded {res['format_label']} preview & download")
+
+        with st.container(border=True):
+            lm1, lm2, lm3, lm4 = st.columns(4)
+            lm1.metric("Title", (res.get("title") or res["output_filename"])[:28])
+            lm2.metric(
+                "Duration",
+                format_timestamp(res.get("duration_seconds"))
+                if res.get("duration_seconds") is not None
+                else "Unknown",
+            )
+            lm3.metric("Encoding", res.get("quality_summary", res["format_label"]))
+            lm4.metric("File size", format_size(res["size_bytes"]))
+
+            if res.get("uploader"):
+                st.caption(f"Uploader: {res['uploader']} · Source method: `{res.get('source_kind', 'direct')}`")
+
+            st.audio(res["audio_bytes"], format=res["mime_type"])
+
+            st.download_button(
+                label=f"Download {res['output_filename']} ({format_size(res['size_bytes'])})",
+                data=res["audio_bytes"],
+                file_name=res["output_filename"],
+                mime=res["mime_type"],
+                type="primary",
+                icon=":material/download:",
+                width="stretch",
+                key="link_audio_download_btn",
+            )
 
 
 # ==============================================================================

@@ -5,9 +5,7 @@ import FlexCarousel, { CarouselItem } from '@/components/FlexCarousel';
 import ToolWorkspace from '@/components/ToolWorkspaces';
 import DownloadModal from '@/components/DownloadModal';
 import EngineCardPreviews from '@/components/EngineCardPreviews';
-import { fetchHealth, HealthStatus } from '@/lib/api';
 import {
-  FileText,
   Shield,
   Cpu,
   Layers,
@@ -42,27 +40,21 @@ const TOOLS: CarouselItem[] = [
 export default function Home() {
   const [activeTool, setActiveTool] = useState<string>('joiner');
   const [viewMode, setViewMode] = useState<'previews' | 'workbench'>('previews');
-  const [health, setHealth] = useState<HealthStatus | null>(null);
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
   const [downloadTab, setDownloadTab] = useState<'desktop' | 'mobile'>('desktop');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   useEffect(() => {
-    // Read query parameter (?tool=...) safely on client
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const toolParam = params.get('tool');
-      if (toolParam && TOOLS.some((t) => t.id === toolParam)) {
+    // Read query parameter (?tool=...) asynchronously on client to avoid hydration mismatch
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const toolParam = params.get('tool');
+    if (toolParam && TOOLS.some((t) => t.id === toolParam)) {
+      queueMicrotask(() => {
         setActiveTool(toolParam);
         setViewMode('workbench');
-      }
+      });
     }
-
-    fetchHealth()
-      .then((data) => {
-        setHealth(data);
-      })
-      .catch(() => {});
   }, []);
 
   const currentToolObj = TOOLS.find((t) => t.id === activeTool) || TOOLS[0];

@@ -552,7 +552,7 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
                       </div>
                       <div className="p-1.5 rounded bg-zinc-900 border border-white/5 text-[10px] text-zinc-400 flex items-center justify-between">
                         <span>Watermark:</span>
-                        <span className="text-emerald-400 font-mono">"CONFIDENTIAL" (45°)</span>
+                        <span className="text-emerald-400 font-mono">&quot;CONFIDENTIAL&quot; (45°)</span>
                       </div>
                     </div>
                   )}
@@ -632,7 +632,7 @@ export default function EngineCardPreviews({ onSelectEngine, activeToolId }: Eng
                   {engine.id === 'textscope' && (
                     <div className="space-y-2">
                       <div className="p-1.5 rounded bg-zinc-900 border border-white/5 text-[10px] font-mono text-zinc-300 overflow-hidden relative">
-                        <div className="truncate">"The standard model of document synthesis..."</div>
+                        <div className="truncate">&quot;The standard model of document synthesis...&quot;</div>
                         <div className="absolute inset-0 bg-emerald-500/10 border-b border-emerald-400 animate-pulse pointer-events-none" />
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-zinc-400 pt-0.5">

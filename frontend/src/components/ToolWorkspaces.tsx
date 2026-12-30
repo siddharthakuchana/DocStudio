@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, Check, X } from 'lucide-react';
 
 import DocMergeWorkspace from './workspaces/DocMergeWorkspace';
@@ -27,11 +27,13 @@ export default function ToolWorkspace({ toolId }: ToolWorkspaceProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [prevToolId, setPrevToolId] = useState(toolId);
 
-  useEffect(() => {
+  if (prevToolId !== toolId) {
+    setPrevToolId(toolId);
     setError(null);
     setSuccessMsg(null);
-  }, [toolId]);
+  }
 
   return (
     <div className="w-full bg-[#19191b] border border-white/[0.08] rounded-2xl p-6 md:p-8 relative">
